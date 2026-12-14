@@ -26,7 +26,12 @@ export function ResolutionDocument({
         <div className="mx-auto mt-4 h-px w-16 bg-zinc-300" />
         <h1 className="mt-5 text-[22px] font-bold leading-tight">{signature}</h1>
         {dateStr && <div className="mt-1.5 text-[15px] text-zinc-600">{t.dateWord} {dateStr}</div>}
-        {title && <h2 className="mx-auto mt-5 max-w-[52ch] text-[17px] font-semibold leading-snug">{t.inCase} {title}</h2>}
+        {title && <h2 className="mx-auto mt-5 max-w-[52ch] text-[17px] font-semibold leading-snug">
+          {/* Older titles were saved as "w sprawie …" or "Uchwała w sprawie …" already. */}
+          {title.replace(/^uchwał[ay]\s+/i, '').toLowerCase().startsWith(`${t.inCase} `)
+            ? title.replace(/^uchwał[ay]\s+/i, '')
+            : `${t.inCase} ${title}`}
+        </h2>}
       </header>
 
       {legalBasis && <p className="mt-8 text-justify text-[15px] italic leading-relaxed text-zinc-700">{legalBasis}</p>}

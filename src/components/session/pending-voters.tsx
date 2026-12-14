@@ -36,7 +36,10 @@ export function PendingVoters({
     .sort((a, b) => a.localeCompare(b, 'pl'));
 
   if (!present.length) return null;
-  const done = pending.length === 0;
+  // The count follows the live turnout counter (arrives with the vote row at once);
+  // the names come with the next refetch, so they can trail it by a moment.
+  const left = Math.min(pending.length, Math.max(0, present.length - vote.secret_cast_count));
+  const done = left === 0;
 
   return (
     <div className={clsx('rounded-2xl border px-4 py-3', done ? 'border-emerald-800/60 bg-emerald-950/20' : 'border-zinc-800 bg-zinc-900/50')}>
@@ -44,7 +47,7 @@ export function PendingVoters({
         className="flex w-full items-center justify-between gap-3 text-left">
         <span className={clsx('flex items-center gap-2 text-[14px] font-medium', done ? 'text-emerald-300' : 'text-zinc-200')}>
           {done ? <Check className="h-4 w-4" strokeWidth={3} /> : <Hourglass className="h-4 w-4 text-amber-400" />}
-          {done ? 'Wszyscy obecni zagłosowali' : `Jeszcze nie zagłosowało: ${pending.length}`}
+          {done ? 'Wszyscy obecni zagłosowali' : `Jeszcze nie zagłosowało: ${left}`}
         </span>
         {!done && <ChevronDown className={clsx('h-4 w-4 text-zinc-500 transition-transform', open && 'rotate-180')} />}
       </button>

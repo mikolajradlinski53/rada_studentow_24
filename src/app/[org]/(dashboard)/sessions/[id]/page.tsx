@@ -50,7 +50,9 @@ export default async function SessionDetailPage({
 
   const [{ data: agendaItems }, { data: passedVotes }, { data: resolutions }, { data: { user } }, { data: rsvps }, { data: roster }] = await Promise.all([
     supabase.from('agenda_items').select('*, attachments:agenda_attachments(*)').eq('session_id', id).order('position'),
-    supabase.from('votes').select('id, title').eq('session_id', id).eq('status', 'closed').eq('result', 'passed').order('closed_at'),
+    // Adopted motions/opinions only: formal motions and elections never become a resolution.
+    supabase.from('votes').select('id, title').eq('session_id', id).eq('status', 'closed').eq('result', 'passed')
+      .is('floor_request_id', null).neq('vote_kind', 'election').order('closed_at'),
     supabase.from('resolutions').select('id, vote_id, signature, title, status').eq('session_id', id),
     supabase.auth.getUser(),
     supabase.from('session_rsvps').select('*').eq('session_id', id),
@@ -160,8 +162,10 @@ export default async function SessionDetailPage({
             <span className="text-[13px] tabular-nums text-zinc-500">{agendaItems!.length} pkt</span>
           )}
         </div>
-        <AgendaEditor sessionId={session.id} initialItems={agendaItems ?? []} canEdit={canManage && !isLive}
-          canManageMaterials={canManage} orgId={ctx.org.id} myMandateId={ctx.mandateId} />
+        {/* After the sitting the agenda is a record: only materials can still be added. */}
+        <AgendaEditor sessionId={session.id} initialItems={agendaItems ?? []} canEdit={canManage && upcoming}
+          canManageMaterials={canManage} canEditVoting={canManage && (upcoming || isLive)}
+          orgId={ctx.org.id} myMandateId={ctx.mandateId} />
       </section>
 
       {/* Resolutions from passed votes */}

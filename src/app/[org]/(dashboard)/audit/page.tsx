@@ -58,7 +58,9 @@ export default async function AuditPage({
         <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/50">
           {logs.map((log, i) => {
             const hint = auditHint(log.metadata as Record<string, unknown> | null);
-            const actor = (log as { actor?: { full_name?: string } | null }).actor?.full_name ?? 'System';
+            // A committee guest's profile isn't readable here; the entry carries the name (migration 045).
+            const actor = (log as { actor?: { full_name?: string } | null }).actor?.full_name
+              ?? (typeof log.metadata?.by === 'string' ? log.metadata.by : 'System');
             return (
               <div key={log.id} className={clsx('px-4 py-3', i > 0 && 'border-t border-zinc-800/80')}>
                 <div className="flex items-baseline justify-between gap-3">

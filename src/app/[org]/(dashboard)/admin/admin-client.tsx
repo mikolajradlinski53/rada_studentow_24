@@ -13,15 +13,9 @@ import {
   inviteMember, bulkInvite, changeMandateRole, deactivateMandate, cancelInvitation,
   issueTempPassword, issueTempPasswordsForPending, type IssuedPassword,
 } from './actions';
+import { ROLE_LABEL } from '@/lib/roles';
 
-const ROLE_LABELS: Record<Role, string> = {
-  member: 'Radny/a',
-  chair: 'Przewodniczący/a',
-  secretary: 'Protokolant/ka',
-  auditor: 'Komisja Rewizyjna',
-  election_committee: 'Komisja Wyborcza',
-  admin: 'Administrator',
-};
+const ROLE_LABELS = ROLE_LABEL;
 const ROLE_HINT: Record<Role, string> = {
   member: 'Obecność, głosowanie, materiały',
   chair: 'Prowadzi posiedzenia i głosowania',

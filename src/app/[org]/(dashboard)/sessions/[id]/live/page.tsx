@@ -17,7 +17,7 @@ import { AgendaComments } from '@/components/session/agenda-comments';
 import { NotificationNudge } from '@/components/pwa/notification-toggle';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ClosedVoteCard, NamedBreakdownToggle, PendingAnnouncement } from '@/components/session/vote-result';
-import { Check, MonitorUp, ShieldCheck, Square, X } from 'lucide-react';
+import { Check, MonitorUp, ScrollText, ShieldCheck, Square, X } from 'lucide-react';
 import { ScrutinyCommittee } from '@/components/session/scrutiny-committee';
 import { broadcastPush } from '@/lib/push-client';
 import { useWakeLock } from '@/lib/use-wake-lock';
@@ -230,6 +230,12 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
           >
             <MonitorUp className="h-4 w-4" /> Widok rzutnika
           </Link>
+          {(isChair || myMandate?.role === 'secretary') && (
+            <Link href={`/${org}/sessions/${sessionId}/protocol`} target="_blank"
+              className="press inline-flex h-10 items-center gap-1.5 rounded-xl border border-zinc-700 px-3.5 text-[14px] font-medium text-zinc-200 hover:border-zinc-500">
+              <ScrollText className="h-4 w-4" /> Notatki do protokołu
+            </Link>
+          )}
           {isAuditor && (
             <Link href={`/${org}/komisja/${sessionId}`}
               className="press inline-flex h-10 items-center gap-1.5 rounded-xl border border-amber-700/70 px-3.5 text-[14px] font-medium text-amber-200 hover:bg-amber-900/20">
@@ -383,6 +389,7 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
         myMandate={myMandate}
         isChair={isChair}
         canOpenVote={isChair && !activeVote}
+        onChanged={() => void refetch()}
       />
 
       {/* Agenda */}

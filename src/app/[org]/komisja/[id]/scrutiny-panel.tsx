@@ -58,7 +58,8 @@ export function ScrutinyPanel({ sessionId, email }: { sessionId: string; email: 
   useEffect(() => {
     const t = setTimeout(() => { void refetch(); }, 0);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const unsubscribe = subscribeTopic(supabase, `session:${sessionId}`, () => {
+    const unsubscribe = subscribeTopic(supabase, `session:${sessionId}`, (event) => {
+      if (event === 'floor_request' || event === 'vote_candidate') return; // nothing shown here
       clearTimeout(timer);
       timer = setTimeout(() => { void refetch(); }, 300 + Math.random() * 500);
     });

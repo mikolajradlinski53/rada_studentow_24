@@ -9,16 +9,8 @@ import { CalendarFeed } from '@/components/pwa/calendar-feed';
 import { LogoutButton, OrgSwitcher } from '@/components/ui/sidebar';
 import { ProfileForm } from './profile-form';
 import { PasswordForm } from '@/components/auth/password-form';
-import type { Role } from '@/types/database';
+import { ROLE_LABEL } from '@/lib/roles';
 
-const ROLE_LABEL: Record<Role, string> = {
-  admin: 'Administrator',
-  chair: 'Przewodniczący/a',
-  member: 'Radny/a',
-  auditor: 'Komisja Rewizyjna',
-  secretary: 'Protokolant/ka',
-  election_committee: 'Komisja Wyborcza',
-};
 
 export default async function ProfilePage({ params }: { params: Promise<{ org: string }> }) {
   const { org } = await params;

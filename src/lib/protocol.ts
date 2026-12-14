@@ -3,6 +3,35 @@ import { PL_TZ } from '@/lib/dates';
 import { pl } from 'date-fns/locale';
 import type { AttendanceStatus } from '@/types/database';
 
+export interface ProtocolVote {
+  title: string;
+  voteType: string;
+  question?: string | null;
+  /** 'opinion' prints as opinia pozytywna / negatywna; deciding = chair's casting vote on a tie. */
+  voteKind?: string;
+  deciding?: string | null;
+  result: string | null;
+  forN: number;
+  against: number;
+  abstain: number;
+  voters?: { for: string[]; against: string[]; abstain: string[] };
+  /** Elections: per-candidate counts instead of za/przeciw. */
+  election?: { seats: number; cast: number; candidates: { name: string; votes: number; elected: boolean }[] };
+}
+
+export interface ProtocolItem {
+  id: string;
+  position: number;
+  title: string;
+  itemType: string;
+  /** The protokolant's notes on the discussion (agenda_items.discussion_notes). */
+  notes: string | null;
+  /** Who was given the floor while this item was current (from the speaker queue). */
+  speakers: string[];
+  votes: ProtocolVote[];
+  resolutions: { signature: string; title: string }[];
+}
+
 export interface ProtocolData {
   orgName: string;
   organShort: string;
@@ -12,23 +41,14 @@ export interface ProtocolData {
   location: string | null;
   openedAt: string | null;
   closedAt: string | null;
+  chairName: string | null;
   quorum: { total_seats: number; present: number; required: number; has_quorum: boolean } | null;
   attendance: { name: string; status: AttendanceStatus }[];
-  agenda: { position: number; title: string; itemType: string; notes: string | null }[];
-  votes: {
-    title: string;
-    voteType: string;
-    question?: string | null;
-    /** 'opinion' prints as opinia pozytywna / negatywna; deciding = chair's casting vote on a tie. */
-    voteKind?: string;
-    deciding?: string | null;
-    result: string | null;
-    forN: number;
-    against: number;
-    abstain: number;
-    voters?: { for: string[]; against: string[]; abstain: string[] };
-  }[];
-  motions: { label: string; requester: string }[];
+  items: ProtocolItem[];
+  /** Votes outside any agenda item (not formal motions). */
+  otherVotes: ProtocolVote[];
+  motions: { label: string; requester: string; accepted: boolean; vote?: ProtocolVote }[];
+  resolutions: { signature: string; title: string }[];
 }
 
 const PRESENT: AttendanceStatus[] = ['present', 'late'];
@@ -39,10 +59,35 @@ function fmt(iso: string | null, pattern: string): string {
   return format(new Date(iso), pattern, { locale: pl, in: PL_TZ });
 }
 
+/** "Za: 2 · Przeciw: 1 · Wstrzymujące się: 1 → PRZYJĘTO" + named lists, or candidates for an election. */
+export function voteLines(v: ProtocolVote, heading?: string): string[] {
+  const L: string[] = [];
+  if (v.election) {
+    const e = v.election;
+    L.push(`**${heading ?? 'Wybory'}** (tajne, ${e.seats === 1 ? '1 miejsce' : `miejsc: ${e.seats}`}), oddano głosów: ${e.cast}`);
+    e.candidates.forEach((c) => L.push(`- ${c.name}: ${c.votes}${c.elected ? ' — **wybrany/a**' : ''}`));
+    if (!e.candidates.some((c) => c.elected)) L.push('_Nikt nie został wybrany._');
+    return L;
+  }
+  const opinion = v.voteKind === 'opinion';
+  const res = (v.result ? (opinion && v.result === 'passed' ? 'OPINIA POZYTYWNA' : opinion && v.result === 'rejected' ? 'OPINIA NEGATYWNA' : RESULT_PL[v.result] ?? v.result) : '-')
+    + (v.deciding ? ` (remis rozstrzygnięty głosem przewodniczącego: ${v.deciding === 'for' ? 'za' : 'przeciw'})` : '');
+  const kind = v.voteType === 'secret' ? 'tajne' : 'jawne';
+  L.push(`**${heading ?? (opinion ? 'Opiniowanie' : 'Głosowanie')}** (${kind})${v.question ? `: _${v.question}_` : ''}`);
+  L.push(`${opinion ? 'Pozytywnie' : 'Za'}: ${v.forN} · ${opinion ? 'Negatywnie' : 'Przeciw'}: ${v.against} · Wstrzymujące się: ${v.abstain} → **${res}**`);
+  if (v.voteType === 'open' && v.voters) {
+    if (v.voters.for.length) L.push(`- ${opinion ? 'Pozytywnie' : 'Za'}: ${v.voters.for.join(', ')}`);
+    if (v.voters.against.length) L.push(`- ${opinion ? 'Negatywnie' : 'Przeciw'}: ${v.voters.against.join(', ')}`);
+    if (v.voters.abstain.length) L.push(`- Wstrzymujące się: ${v.voters.abstain.join(', ')}`);
+  }
+  return L;
+}
+
 /**
- * Builds a structured protocol skeleton (Markdown) from a session's hard data:
- * attendance, quorum, agenda, votes (named for open), formal motions. Discussion
- * is left as placeholders for the protokolant to fill in.
+ * The protocol (Markdown) from the sitting's hard data - attendance, quorum,
+ * per agenda item: who spoke, the protokolant's notes, votes and adopted
+ * resolutions; formal motions; closing. Notes live on the agenda items, so
+ * composing the protocol again never loses them.
  */
 export function buildProtocolMarkdown(d: ProtocolData): string {
   const L: string[] = [];
@@ -52,26 +97,24 @@ export function buildProtocolMarkdown(d: ProtocolData): string {
   L.push('');
   L.push(`**Organ:** ${d.orgName} — ${d.organShort}  `);
   L.push(`**Kadencja:** ${d.termLabel}  `);
-  L.push(`**Termin:** ${fmt(d.scheduledAt, "EEEE, d MMMM yyyy, HH:mm")}  `);
+  L.push(`**Termin:** ${fmt(d.scheduledAt, 'EEEE, d MMMM yyyy, HH:mm')}  `);
   if (d.location) L.push(`**Miejsce:** ${d.location}  `);
+  if (d.chairName) L.push(`**Prowadzący:** ${d.chairName}  `);
   L.push(`**Otwarcie:** ${fmt(d.openedAt, 'HH:mm')} · **Zamknięcie:** ${fmt(d.closedAt, 'HH:mm')}`);
   L.push('');
 
-  // Quorum
-  L.push(`## 1. Stwierdzenie kworum`);
+  L.push(`## 1. Otwarcie i stwierdzenie kworum`);
+  L.push(`Posiedzenie otwarto o godz. ${fmt(d.openedAt, 'HH:mm')}${d.chairName ? `; obrady prowadził(a) ${d.chairName}` : ''}.`);
   if (d.quorum) {
     L.push(
       `Obecnych: **${d.quorum.present}** z ${d.quorum.total_seats} (wymagane kworum: ${d.quorum.required}). ` +
       `Kworum **${d.quorum.has_quorum ? 'jest' : 'nie jest'}** spełnione.`
     );
-  } else {
-    L.push(`_Brak danych o kworum._`);
   }
   L.push('');
 
-  // Attendance
-  const present = d.attendance.filter((a) => PRESENT.includes(a.status)).map((a) => a.name).sort();
-  const absent = d.attendance.filter((a) => !PRESENT.includes(a.status)).map((a) => a.name).sort();
+  const present = d.attendance.filter((a) => PRESENT.includes(a.status)).map((a) => a.name).sort((a, b) => a.localeCompare(b, 'pl'));
+  const absent = d.attendance.filter((a) => !PRESENT.includes(a.status)).map((a) => a.name).sort((a, b) => a.localeCompare(b, 'pl'));
   L.push(`## 2. Lista obecności`);
   L.push(`**Obecni (${present.length}):**`);
   L.push(present.length ? present.map((n) => `- ${n}`).join('\n') : '_brak_');
@@ -80,52 +123,41 @@ export function buildProtocolMarkdown(d: ProtocolData): string {
   L.push(absent.length ? absent.map((n) => `- ${n}`).join('\n') : '_brak_');
   L.push('');
 
-  // Agenda + discussion + votes
-  L.push(`## 3. Porządek obrad i przebieg`);
-  if (!d.agenda.length) L.push('_Porządek obrad nie został ustalony._');
-  d.agenda.forEach((item, idx) => {
+  L.push(`## 3. Przebieg obrad`);
+  if (!d.items.length) L.push('_Porządek obrad nie został ustalony._');
+  d.items.forEach((item, idx) => {
     L.push('');
     L.push(`### ${idx + 1}. ${item.title}`);
-    L.push('');
-    L.push(`**Przebieg dyskusji:**`);
-    L.push(item.notes?.trim() ? item.notes.trim() : `_[do uzupełnienia przez protokolanta]_`);
+    if (item.speakers.length) L.push(`**Głos zabrali:** ${item.speakers.join(', ')}`);
+    L.push(item.notes?.trim() ? item.notes.trim() : `_[przebieg do uzupełnienia przez protokolanta]_`);
+    item.votes.forEach((v) => { L.push(''); L.push(...voteLines(v)); });
+    item.resolutions.forEach((r) => { L.push(''); L.push(`**Podjęto:** ${r.signature} w sprawie ${r.title}`); });
   });
-  L.push('');
-
-  // Votes
-  L.push(`## 4. Głosowania`);
-  if (!d.votes.length) {
-    L.push('_Nie przeprowadzono głosowań._');
-  } else {
-    d.votes.forEach((v, i) => {
-      const opinion = v.voteKind === 'opinion';
-      const res = (v.result ? (opinion && v.result === 'passed' ? 'OPINIA POZYTYWNA' : opinion && v.result === 'rejected' ? 'OPINIA NEGATYWNA' : RESULT_PL[v.result] ?? v.result) : '-')
-        + (v.deciding ? ` (remis rozstrzygnięty głosem przewodniczącego: ${v.deciding === 'for' ? 'za' : 'przeciw'})` : '');
-      L.push('');
-      L.push(`**${i + 1}. ${v.title}** (${v.voteType === 'secret' ? 'tajne' : 'jawne'})`);
-      if (v.question) L.push(`Pytanie: _${v.question}_`);
-      L.push(`Za: ${v.forN} · Przeciw: ${v.against} · Wstrzymujące się: ${v.abstain} → **${res}**`);
-      if (v.voteType === 'open' && v.voters) {
-        if (v.voters.for.length) L.push(`- Za: ${v.voters.for.join(', ')}`);
-        if (v.voters.against.length) L.push(`- Przeciw: ${v.voters.against.join(', ')}`);
-        if (v.voters.abstain.length) L.push(`- Wstrzymujące się: ${v.voters.abstain.join(', ')}`);
-      }
-    });
+  if (d.otherVotes.length) {
+    L.push('');
+    L.push(`### Pozostałe głosowania`);
+    d.otherVotes.forEach((v) => { L.push(''); L.push(...voteLines(v, v.title)); });
   }
   L.push('');
 
-  // Motions
+  let n = 4;
   if (d.motions.length) {
-    L.push(`## 5. Wnioski formalne`);
-    d.motions.forEach((m) => L.push(`- ${m.label} — zgł. ${m.requester} — **przyjęty**`));
+    L.push(`## ${n++}. Wnioski formalne`);
+    d.motions.forEach((m) => {
+      const how = m.vote ? ` w głosowaniu (za ${m.vote.forN}, przeciw ${m.vote.against}, wstrz. ${m.vote.abstain})` : '';
+      L.push(`- ${m.label} — zgł. ${m.requester} — **${m.accepted ? 'przyjęty' : 'odrzucony'}**${how}`);
+    });
     L.push('');
   }
 
-  L.push('---');
-  L.push('');
-  L.push(`Protokół sporządzono w systemie RadaStudentów24. Przebieg dyskusji wymaga uzupełnienia.`);
-  L.push('');
-  L.push(`Podpis: ______________________`);
+  if (d.resolutions.length) {
+    L.push(`## ${n++}. Podjęte uchwały`);
+    d.resolutions.forEach((r) => L.push(`- ${r.signature} w sprawie ${r.title}`));
+    L.push('');
+  }
+
+  L.push(`## ${n}. Zamknięcie posiedzenia`);
+  L.push(`Wobec wyczerpania porządku obrad posiedzenie zamknięto o godz. ${fmt(d.closedAt, 'HH:mm')}.`);
 
   return L.join('\n');
 }

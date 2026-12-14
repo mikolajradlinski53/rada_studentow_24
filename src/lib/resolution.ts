@@ -23,7 +23,15 @@ export function resolutionBody(draft: string | null | undefined): string {
   return text ? `§ 1\n\n${text}\n\n§ 2\n\nUchwała wchodzi w życie z dniem podjęcia.` : RESOLUTION_BODY_TEMPLATE;
 }
 
-/** Strips the "Głosowanie: " / "Opinia: " prefix the live panel adds to a vote title. */
+/**
+ * The subject of a resolution ("budżetu na rok 2027") from a vote / agenda title
+ * like "Głosowanie: Uchwała w sprawie budżetu na rok 2027". The document prints
+ * "w sprawie …" itself. Mirrors resolution_subject() in the DB (migration 045).
+ */
 export function titleFromVote(voteTitle: string): string {
-  return voteTitle.replace(/^(Głosowanie|Opinia):\s*/i, '').trim();
+  return voteTitle.trim()
+    .replace(/^(Głosowanie|Opinia)\s*:\s*/i, '')
+    .replace(/^(projekt\s+)?(uchwał[ay]|opini[ai])(\s+nr\s+\S+)?\s+/i, '')
+    .replace(/^w\s+sprawie\s+/i, '')
+    .trim();
 }

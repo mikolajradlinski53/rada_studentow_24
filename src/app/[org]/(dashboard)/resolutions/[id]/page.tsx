@@ -30,6 +30,7 @@ export default async function ResolutionPage({ params }: { params: Promise<{ org
       signature={r.signature}
       sessionTitle={session?.title ?? ''}
       canEdit={canEdit}
+      aiEnabled={!!process.env.LLM_API_URL}
       signerName={(r as { signer?: { full_name?: string } }).signer?.full_name ?? null}
       signedAt={r.signed_at}
       initial={{

@@ -7,6 +7,7 @@ import { clsx } from 'clsx';
 import { BarChart3, CalendarDays, FileText, ShieldCheck, Settings, UserRound, Vote } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { subscribeTopic } from '@/lib/realtime';
+import { ROLE_LABEL } from '@/lib/roles';
 import type { Role, OrgModule } from '@/types/database';
 
 type NavItem = {
@@ -249,7 +250,7 @@ function SidebarInner({
         <Link href={`/${orgSlug}/profile`} className="block truncate text-sm text-zinc-300 hover:text-zinc-100 transition-colors">
           {userName}
         </Link>
-        <div className="mt-0.5 text-xs capitalize text-zinc-600">{role}</div>
+        <div className="mt-0.5 text-xs text-zinc-600">{ROLE_LABEL[role as Role] ?? role}</div>
         <div className="mt-3 flex items-center gap-3">
           <Link href={`/${orgSlug}/profile`} className="text-xs text-zinc-500 transition-colors hover:text-zinc-300">
             Profil

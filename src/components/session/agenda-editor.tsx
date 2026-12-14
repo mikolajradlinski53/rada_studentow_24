@@ -36,18 +36,21 @@ interface AgendaEditorProps {
   canEdit: boolean;
   /** Materials can be managed even during a live sitting (agenda itself is frozen). */
   canManageMaterials?: boolean;
+  /** Open/secret and the question can still be set until the sitting ends (not after). */
+  canEditVoting?: boolean;
   orgId?: string;
   /** Caller's mandate (to post questions); empty for a superadmin without a seat. */
   myMandateId?: string;
 }
 
-export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMaterials = canEdit, orgId, myMandateId }: AgendaEditorProps) {
+export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMaterials = canEdit, canEditVoting = canEdit, orgId, myMandateId }: AgendaEditorProps) {
   const [items, setItems] = useState<AgendaItem[]>(initialItems);
   const [showForm, setShowForm] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newType, setNewType] = useState<AgendaItemType>('discussion');
   const [newVoteType, setNewVoteType] = useState<VoteType>('open');
   const [newQuestion, setNewQuestion] = useState('');
+  const [newDraft, setNewDraft] = useState('');
   const [saving, setSaving] = useState(false);
 
   const handleAdd = async () => {
@@ -59,15 +62,19 @@ export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMateri
         session_id: sessionId, position: items.length + 1, title: newTitle.trim(), item_type: newType,
         vote_type: VOTED.includes(newType) ? newVoteType : null,
         vote_question: VOTED.includes(newType) ? newQuestion.trim() || null : null,
+        // The draft members vote on; it becomes § 1 of the resolution (migration 045).
+        description: VOTED.includes(newType) ? newDraft.trim() || null : null,
       })
       .select()
       .single();
-    if (data && !error) {
+    if (failed(error, 'Nie udało się dodać punktu.')) { setSaving(false); return; }
+    if (data) {
       setItems([...items, data]);
       setNewTitle('');
       setNewType('discussion');
       setNewVoteType('open');
       setNewQuestion('');
+      setNewDraft('');
       setShowForm(false);
     }
     setSaving(false);
@@ -85,6 +92,14 @@ export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMateri
     const { error } = await createClient().from('agenda_items').update({ vote_question }).eq('id', item.id);
     if (failed(error, 'Nie udało się zapisać pytania.')) return;
     setItems((cur) => cur.map((i) => (i.id === item.id ? { ...i, vote_question } : i)));
+  };
+
+  const setDraft = async (item: AgendaItem, text: string) => {
+    const description = text.trim() || null;
+    if (description === (item.description ?? null)) return;
+    const { error } = await createClient().from('agenda_items').update({ description }).eq('id', item.id);
+    if (failed(error, 'Nie udało się zapisać projektu.')) return;
+    setItems((cur) => cur.map((i) => (i.id === item.id ? { ...i, description } : i)));
   };
 
   const handleRemove = async (item: AgendaItem) => {
@@ -113,15 +128,18 @@ export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMateri
           </span>
           <div className="min-w-0 flex-1">
             <div className="text-[15px] leading-snug text-zinc-100">{item.title}</div>
-            {item.description && <p className="mt-1 text-[13px] leading-relaxed text-zinc-500">{item.description}</p>}
-            {item.vote_question && !canManageMaterials && <p className="mt-1 text-[14px] font-medium leading-snug text-zinc-200">{item.vote_question}</p>}
+            {item.description && !(canEditVoting && VOTED.includes(item.item_type)) && (
+              <p className="mt-1 whitespace-pre-line text-[13px] leading-relaxed text-zinc-500">{item.description}</p>
+            )}
+            {item.vote_question && !canEditVoting && <p className="mt-1 text-[14px] font-medium leading-snug text-zinc-200">{item.vote_question}</p>}
             <span className={clsx('mt-1.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium', ITEM_TYPE_TONE[item.item_type])}>
               {ITEM_TYPE_LABELS[item.item_type]}
             </span>
-            {VOTED.includes(item.item_type) && (canManageMaterials ? (
+            {VOTED.includes(item.item_type) && (canEditVoting ? (
               <>
                 <VoteTypePicker value={item.vote_type ?? null} onChange={(v) => setVoteType(item, v)} />
                 <QuestionEditor value={item.vote_question ?? ''} onSave={(q) => setQuestion(item, q)} />
+                <DraftEditor value={item.description ?? ''} opinion={item.item_type === 'opinion'} onSave={(t) => setDraft(item, t)} />
               </>
             ) : item.vote_type ? (
               <span className="ml-1.5 mt-1.5 inline-block rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] font-medium text-zinc-300">
@@ -176,6 +194,12 @@ export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMateri
             {VOTED.includes(newType) && (
               <textarea value={newQuestion} onChange={(e) => setNewQuestion(e.target.value)} rows={2} maxLength={500}
                 placeholder="Pytanie do głosowania (opcjonalnie), np. Czy jesteś za zaakceptowaniem…?"
+                className="w-full rounded-xl border border-zinc-700 bg-zinc-800/80 px-4 py-3 text-[16px] text-zinc-100 placeholder-zinc-600 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30" />
+            )}
+            {VOTED.includes(newType) && (
+              <textarea value={newDraft} onChange={(e) => setNewDraft(e.target.value)} rows={4} maxLength={20000}
+                aria-label="Projekt uchwały"
+                placeholder={newType === 'opinion' ? 'Treść opinii (opcjonalnie), trafi do uchwały po przyjęciu' : 'Projekt uchwały (opcjonalnie): treść § 1, np. Rada przyjmuje budżet…'}
                 className="w-full rounded-xl border border-zinc-700 bg-zinc-800/80 px-4 py-3 text-[16px] text-zinc-100 placeholder-zinc-600 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30" />
             )}
             <div className="grid grid-cols-[1fr_2fr] gap-2.5">
@@ -234,5 +258,16 @@ function QuestionEditor({ value, onSave }: { value: string; onSave: (q: string) 
     <textarea value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => onSave(q)} rows={2} maxLength={500}
       aria-label="Pytanie do głosowania" placeholder="Pytanie do głosowania (opcjonalnie)"
       className="mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-800/60 px-3 py-2 text-[15px] text-zinc-100 placeholder-zinc-600 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30" />
+  );
+}
+
+/** Draft text of the resolution / opinion: § 1 of the resolution created on adoption. */
+function DraftEditor({ value, opinion, onSave }: { value: string; opinion: boolean; onSave: (t: string) => void }) {
+  const [t, setT] = useState(value);
+  return (
+    <textarea value={t} onChange={(e) => setT(e.target.value)} onBlur={() => onSave(t)} rows={3} maxLength={20000}
+      aria-label={opinion ? 'Treść opinii' : 'Projekt uchwały'}
+      placeholder={opinion ? 'Treść opinii (trafi do uchwały po przyjęciu)' : 'Projekt uchwały: treść § 1 (trafi do uchwały po przyjęciu)'}
+      className="mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-800/60 px-3 py-2 text-[14px] leading-relaxed text-zinc-100 placeholder-zinc-600 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30" />
   );
 }

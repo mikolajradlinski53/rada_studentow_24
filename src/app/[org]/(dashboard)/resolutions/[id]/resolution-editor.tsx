@@ -18,7 +18,7 @@ const STATUS_LABEL: Record<ResolutionStatus, string> = {
 const STATUSES: ResolutionStatus[] = ['draft', 'adopted', 'published'];
 
 export function ResolutionEditor({
-  org, id, signature, sessionTitle, canEdit, signerName, signedAt, initial,
+  org, id, signature, sessionTitle, canEdit, signerName, signedAt, initial, aiEnabled = false,
 }: {
   org: string;
   id: string;
@@ -27,6 +27,8 @@ export function ResolutionEditor({
   canEdit: boolean;
   signerName: string | null;
   signedAt: string | null;
+  /** LLM_API_URL is set: the AI buttons would otherwise only ever fail. */
+  aiEnabled?: boolean;
   initial: {
     title: string; body: string; legal_basis: string; status: ResolutionStatus;
     title_en: string; body_en: string; legal_basis_en: string;
@@ -174,7 +176,7 @@ export function ResolutionEditor({
           </div>
 
           {/* AI assistant */}
-          <div className="flex flex-wrap items-center gap-2">
+          {aiEnabled && <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={formatWithAi} disabled={ai !== null}
               className="press flex h-10 items-center gap-1.5 rounded-xl border border-indigo-800/70 bg-indigo-950/30 px-3.5 text-[13px] font-medium text-indigo-300 hover:bg-indigo-950/60 disabled:opacity-50">
               <Sparkles className="h-4 w-4" /> {ai === 'format' ? 'AI pracuje…' : 'Sformatuj (AI)'}
@@ -184,7 +186,7 @@ export function ResolutionEditor({
               <Languages className="h-4 w-4" /> {ai === 'translate' ? 'AI tłumaczy…' : 'Przetłumacz na EN'}
             </button>
             {aiMsg && <span className="text-[13px] text-zinc-400">{aiMsg}</span>}
-          </div>
+          </div>}
 
           {/* English version (optional) */}
           <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/50">

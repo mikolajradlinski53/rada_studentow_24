@@ -24,11 +24,12 @@ export async function createResolutionFromVote(slug: string, voteId: string): Pr
 
   const { data: vote } = await supabase
     .from('votes')
-    .select('id, title, result, session_id, item:agenda_items(description), session:sessions(term_id, organ:organs(resolution_prefix, resolution_pattern, short_name, org_id), term:terms(label))')
+    .select('id, title, result, session_id, vote_kind, floor_request_id, item:agenda_items(title, description), session:sessions(term_id, organ:organs(resolution_prefix, resolution_pattern, short_name, org_id), term:terms(label))')
     .eq('id', voteId)
     .maybeSingle();
   if (!vote) return { error: 'Nie znaleziono głosowania' };
   if (vote.result !== 'passed') return { error: 'Uchwałę można utworzyć tylko z przyjętego głosowania' };
+  if (vote.floor_request_id || vote.vote_kind === 'election') return { error: 'Wniosek formalny ani wybory nie kończą się uchwałą' };
 
   const ctx = await canManage(slug, vote.session_id);
   if (!ctx) return { error: 'Brak uprawnień' };
@@ -63,7 +64,7 @@ export async function createResolutionFromVote(slug: string, voteId: string): Pr
       org_id: session.organ?.org_id ?? null,
       number: number as number,
       signature,
-      title: titleFromVote(vote.title),
+      title: titleFromVote((vote as unknown as { item?: { title?: string } | null }).item?.title ?? vote.title),
       // The draft members voted on (e.g. a circular vote's project) becomes § 1.
       body: resolutionBody((vote as unknown as { item?: { description?: string | null } | null }).item?.description),
       status: 'draft',

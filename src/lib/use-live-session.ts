@@ -103,10 +103,15 @@ export function useLiveSession(sessionId: string): LiveSessionData {
   // phones reacting to each check-in / ballot, per-event extras (auth round
   // trip, roster, mandate) queued the DB for 10-30 s and froze the page.
   const stable = useRef<{ at: number; mandate: Mandate | null; roster: MandateWithProfile[] | null; pa: boolean } | null>(null);
+  // The queue and the candidates also update straight from realtime rows. A full
+  // refetch that started BEFORE such an update must not paint its older copy.
+  const floorAt = useRef(0);
+  const candAt = useRef(0);
 
   const refetch = useCallback(async () => {
     if (!sessionId) return;
     const mine = ++seq.current;
+    const started = Date.now();
 
     // Wave 1: the live state of the sitting.
     const [
@@ -176,13 +181,13 @@ export function useLiveSession(sessionId: string): LiveSessionData {
     setIsPlatformAdmin(stable.current?.pa === true);
     setAttendance((att as AttendanceWithMandate[]) ?? []);
     setQuorum(q as QuorumInfo | null);
-    setFloorRequests(orderQueue((fr as FloorRequest[]) ?? []));
+    if (floorAt.current <= started) setFloorRequests(orderQueue((fr as FloorRequest[]) ?? []));
     setActiveVote(openVote);
     setClosedVotes((closed as Vote[]) ?? []);
     setMyMandate(mandate);
     if (stable.current?.roster) setRoster(stable.current.roster);
     setOpenVoterIds(((votersRes.data as { mandate_id: string }[]) ?? []).map((r) => r.mandate_id));
-    setCandidates((candsRes.data as VoteCandidate[]) ?? []);
+    if (candAt.current <= started) setCandidates((candsRes.data as VoteCandidate[]) ?? []);
     setMyBallot(ballot);
     setLoading(false);
   }, [sessionId, supabase]);
@@ -208,6 +213,7 @@ export function useLiveSession(sessionId: string): LiveSessionData {
       seq.current++;
       if (v.status === 'open') {
         setActiveVote((cur) => (!cur || cur.id === v.id ? v : cur));
+        setCandidates((cur) => cur.filter((c) => c.vote_id === v.id));
       } else if (v.status === 'closed') {
         setActiveVote((cur) => (cur?.id === v.id ? null : cur));
         setClosedVotes((cur) => [v, ...cur.filter((x) => x.id !== v.id)]);
@@ -218,12 +224,38 @@ export function useLiveSession(sessionId: string): LiveSessionData {
       seq.current++;
       setAgendaItems((cur) => cur.map((x) => (x.id === it.id ? { ...x, ...it } : x)));
     };
+    // Queue: the row + the speaker from the roster - no request at all (migration 045).
+    // Unknown mandate (roster not loaded yet) -> false, the full refetch handles it.
+    const applyFloor = (op: string | undefined, row: FloorRequest | undefined): boolean => {
+      if (!row?.id) return false;
+      const active = op !== 'DELETE' && (row.status === 'waiting' || row.status === 'speaking');
+      const mandate = active ? stable.current?.roster?.find((m) => m.id === row.mandate_id) : undefined;
+      if (active && !mandate) return false;
+      floorAt.current = Date.now();
+      setFloorRequests((cur) => {
+        const rest = cur.filter((r) => r.id !== row.id);
+        return orderQueue(active ? [...rest, { ...row, mandate }] : rest);
+      });
+      return true;
+    };
+    // Election candidates arrive one row per message right after the vote opens.
+    const applyCandidate = (op: string | undefined, row: VoteCandidate | undefined) => {
+      if (!row?.id) return;
+      candAt.current = Date.now();
+      setCandidates((cur) => {
+        const rest = cur.filter((c) => c.id !== row.id && c.vote_id === row.vote_id);
+        return op === 'DELETE' ? rest : [...rest, row].sort((a, b) => a.position - b.position);
+      });
+    };
     // One private Broadcast topic per sitting, fed by DB triggers (migration 041):
     // votes / agenda items carry their row (fast path), the rest is a "changed"
     // signal. Every ballot bumps votes.secret_cast_count, so turnout arrives as 'vote'.
     const unsubscribe = subscribeTopic(supabase, `session:${sessionId}`, (event, payload) => {
       if (event === 'vote' && payload.op !== 'DELETE') applyVote(payload.row as unknown as Vote);
       if (event === 'agenda_item' && payload.op !== 'DELETE') applyItem(payload.row as unknown as AgendaItem);
+      // Queue and candidates are complete in the message: no refetch on every phone.
+      if (event === 'floor_request' && applyFloor(payload.op, payload.row as unknown as FloorRequest)) return;
+      if (event === 'vote_candidate') { applyCandidate(payload.op, payload.row as unknown as VoteCandidate); return; }
       kick();
     });
     return () => { clearTimeout(timer); unsubscribe(); };

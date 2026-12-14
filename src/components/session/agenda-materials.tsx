@@ -71,12 +71,12 @@ export function AgendaMaterials({
     });
   }, [files, links]);
 
-  const upload = async (list: FileList) => {
-    if (!orgId) return;
+  const upload = async (list: File[]) => {
+    if (!orgId || !list.length) return;
     setError(null);
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
-    for (const file of Array.from(list)) {
+    for (const file of list) {
       if (file.size > MAX_BYTES) { setError(`„${file.name}” ma ponad 50 MB.`); continue; }
       setUploading(file.name);
       const path = `${orgId}/${sessionId}/${itemId}/${crypto.randomUUID().slice(0, 8)}-${safeKey(file.name)}`;
@@ -136,7 +136,9 @@ export function AgendaMaterials({
       {canEdit && orgId && (
         <>
           <input ref={inputRef} type="file" multiple className="hidden"
-            onChange={(e) => { if (e.target.files?.length) upload(e.target.files); e.target.value = ''; }} />
+            // Copy the files first: clearing the input empties its (live) FileList, and
+            // upload() reads it only after an await - it used to upload nothing at all.
+            onChange={(e) => { const picked = Array.from(e.target.files ?? []); e.target.value = ''; void upload(picked); }} />
           <button onClick={() => inputRef.current?.click()} disabled={!!uploading}
             className={clsx('press flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-[13px] font-medium text-indigo-300 hover:bg-indigo-950/40 disabled:opacity-60')}>
             {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Paperclip className="h-3.5 w-3.5" />}

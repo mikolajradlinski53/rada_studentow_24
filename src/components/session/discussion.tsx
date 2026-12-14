@@ -36,7 +36,7 @@ function reqLabel(r: FloorRequest): string {
 }
 
 export function Discussion({
-  sessionId, session, floorRequests, myMandate, isChair, canOpenVote,
+  sessionId, session, floorRequests, myMandate, isChair, canOpenVote, onChanged,
 }: {
   sessionId: string;
   session: Session;
@@ -45,6 +45,8 @@ export function Discussion({
   isChair: boolean;
   /** true when the chair can open a vote right now (no other vote active). */
   canOpenVote: boolean;
+  /** After my own write: refresh at once instead of waiting for the realtime round. */
+  onChanged?: () => void;
 }) {
   const supabase = createClient();
   const [showFormal, setShowFormal] = useState(false);
@@ -55,6 +57,9 @@ export function Discussion({
   const now = () => new Date().toISOString();
   const live = session.status === 'in_progress';
   const myReq = floorRequests.find((r) => r.mandate_id === myMandate?.id);
+  // Ad vocem answers someone else's speech (enforced in the DB, migration 040).
+  const otherSpeaking = floorRequests.some((r) => r.status === 'speaking' && r.mandate_id !== myMandate?.id);
+  const done = (error: unknown) => { if (!error) onChanged?.(); };
 
   // === actions ===
   const request = async (kind: FloorRequest['kind'], opts?: { formal_type?: FormalMotionType; minutes?: number; note?: string }) => {
@@ -69,6 +74,7 @@ export function Discussion({
     });
     // Anti-spam limits live in the DB (migration 040); say which one applied.
     const m = error?.message ?? '';
+    done(error);
     failed(error,
       m.includes('floor_already_requested') ? 'Masz już takie zgłoszenie w kolejce.'
         : m.includes('floor_too_many_requests') ? 'Za dużo zgłoszeń w krótkim czasie. Spróbuj za minutę.'
@@ -78,16 +84,19 @@ export function Discussion({
   };
   const withdraw = async (id: string) => {
     const { error } = await supabase.from('floor_requests').update({ status: 'withdrawn' }).eq('id', id);
+    done(error);
     failed(error, 'Nie udało się wycofać zgłoszenia.');
   };
   const callSpeaker = async (id: string) => {
     const { error: e1 } = await supabase.from('floor_requests').update({ status: 'done', ended_at: now() }).eq('session_id', sessionId).eq('status', 'speaking');
     if (failed(e1, 'Nie udało się zakończyć poprzedniej wypowiedzi.')) return;
     const { error } = await supabase.from('floor_requests').update({ status: 'speaking', called_at: now() }).eq('id', id);
+    done(error);
     failed(error, 'Nie udało się udzielić głosu.');
   };
   const endSpeaker = async (id: string) => {
     const { error } = await supabase.from('floor_requests').update({ status: 'done', ended_at: now() }).eq('id', id);
+    done(error);
     failed(error, 'Nie udało się zakończyć wypowiedzi.');
   };
   const setLimit = async (seconds: number) => {
@@ -96,13 +105,15 @@ export function Discussion({
   };
   const addTime = async (r: FloorRequest, seconds: number) => {
     const { error } = await supabase.from('floor_requests').update({ extra_seconds: Math.min(3600, (r.extra_seconds ?? 0) + seconds) }).eq('id', r.id);
+    done(error);
     failed(error, 'Nie udało się dodać czasu.');
   };
   const reject = async (id: string) => {
     const { error } = await supabase.from('floor_requests').update({ status: 'rejected' }).eq('id', id);
+    done(error);
     failed(error, 'Nie udało się odrzucić zgłoszenia.');
   };
-  const acceptMotion = (r: FloorRequest) => enactMotion(supabase, sessionId, r);
+  const acceptMotion = async (r: FloorRequest) => { await enactMotion(supabase, sessionId, r); onChanged?.(); };
   // Turn a formal motion into a quick open procedural vote. The vote remembers
   // the motion (floor_request_id): closing it enacts or rejects it (lib/motions).
   const voteOnMotion = async (r: FloorRequest) => {
@@ -119,6 +130,7 @@ export function Discussion({
     if (vote) {
       await supabase.rpc('log_audit', { p_action: 'vote.opened', p_target_type: 'vote', p_target_id: vote.id, p_metadata: { procedural: true } });
       broadcastPush('vote_opened', vote.id);
+      onChanged?.();
     }
   };
   const submitFormal = async () => {
@@ -146,8 +158,8 @@ export function Discussion({
         ) : null}
       </div>
 
-      {/* Member request controls */}
-      {myMandate && live && (
+      {/* Member request controls (the chair runs the queue, doesn't queue up) */}
+      {myMandate && live && !isChair && (
         myReq ? (
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-indigo-800/60 bg-indigo-950/20 px-4 py-3">
             <div className="text-sm text-zinc-200">
@@ -165,8 +177,9 @@ export function Discussion({
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <button onClick={() => request('speak')}
                 className="press flex h-12 items-center justify-center gap-2 rounded-xl bg-indigo-600 text-[15px] font-semibold text-white hover:bg-indigo-500"><Hand className="h-4 w-4" /> Zabierz głos</button>
-              <button onClick={() => request('ad_vocem')}
-                className="press h-12 rounded-xl bg-zinc-700 text-[15px] font-semibold text-zinc-100 hover:bg-zinc-600">Ad vocem</button>
+              <button onClick={() => request('ad_vocem')} disabled={!otherSpeaking}
+                title={otherSpeaking ? undefined : 'Ad vocem zgłasza się w trakcie wypowiedzi innej osoby'}
+                className="press h-12 rounded-xl bg-zinc-700 text-[15px] font-semibold text-zinc-100 hover:bg-zinc-600 disabled:opacity-40">Ad vocem</button>
               <button onClick={() => setShowFormal((v) => !v)}
                 className="press h-12 rounded-xl border border-amber-700/70 text-[15px] font-semibold text-amber-300 hover:bg-amber-950/30">Wniosek formalny</button>
             </div>

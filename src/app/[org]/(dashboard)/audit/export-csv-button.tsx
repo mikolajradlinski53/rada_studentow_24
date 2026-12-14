@@ -40,7 +40,7 @@ export function ExportCsvButton({
       const hint = auditHint(l.metadata) ?? (typeof l.metadata?.kind === 'string' ? l.metadata.kind : '');
       rows.push([
         format(new Date(l.created_at), 'yyyy-MM-dd HH:mm:ss'),
-        l.actor?.full_name ?? '',
+        l.actor?.full_name ?? (typeof l.metadata?.by === 'string' ? l.metadata.by : ''),
         actionLabels[l.action] ?? l.action,
         hint ?? '',
       ]);
