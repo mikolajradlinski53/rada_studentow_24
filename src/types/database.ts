@@ -163,6 +163,17 @@ export interface AgendaAttachment {
   created_at: string;
 }
 
+/** Komisja Skrutacyjna of one sitting (migration 044), entered by email. */
+export interface SessionScrutineer {
+  id: string;
+  session_id: string;
+  email: string;
+  full_name: string | null;
+  /** Linked once an account exists for the email. */
+  profile_id: string | null;
+  created_at: string;
+}
+
 export interface Vote {
   id: string;
   agenda_item_id: string | null;

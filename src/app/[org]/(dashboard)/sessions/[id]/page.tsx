@@ -11,6 +11,7 @@ import { isVotingRole } from '@/lib/roles';
 import { plLong } from '@/lib/dates';
 import type { SessionRsvp, SessionStatus } from '@/types/database';
 import { SessionRsvpCard } from '@/components/session/session-rsvp';
+import { ScrutinyCommittee } from '@/components/session/scrutiny-committee';
 
 const STATUS: Record<SessionStatus, { label: string; tone: string }> = {
   draft: { label: 'Szkic', tone: 'bg-zinc-800 text-zinc-400' },
@@ -53,7 +54,7 @@ export default async function SessionDetailPage({
     supabase.from('resolutions').select('id, vote_id, signature, title, status').eq('session_id', id),
     supabase.auth.getUser(),
     supabase.from('session_rsvps').select('*').eq('session_id', id),
-    supabase.from('mandates').select('id, role, profile:profiles(full_name)').eq('term_id', session.term_id).eq('is_active', true),
+    supabase.from('mandates').select('id, role, profile:profiles(full_name, email)').eq('term_id', session.term_id).eq('is_active', true),
   ]);
 
   const resByVote = new Map((resolutions ?? []).map((r) => [r.vote_id, r]));
@@ -65,7 +66,8 @@ export default async function SessionDetailPage({
   const upcoming = session.status === 'scheduled' || session.status === 'draft';
 
   // Voting members = councillors (chair, protokolant, KR, SKW, admins hold no seat).
-  const voters = ((roster as unknown as { id: string; role: string; profile: { full_name: string } | null }[]) ?? [])
+  const rosterRows = (roster as unknown as { id: string; role: string; profile: { full_name: string; email: string } | null }[]) ?? [];
+  const voters = rosterRows
     .filter((m) => isVotingRole(m.role))
     .map((m) => ({ mandateId: m.id, name: m.profile?.full_name ?? '-' }))
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
@@ -139,6 +141,14 @@ export default async function SessionDetailPage({
           <h2 className="mb-2.5 text-[13px] font-medium uppercase tracking-wide text-zinc-500">Obecność</h2>
           <SessionRsvpCard sessionId={session.id} myMandateId={ctx.mandateId} canManage={canManage}
             roster={voters} required={required} initial={(rsvps as SessionRsvp[]) ?? []} />
+        </section>
+      )}
+
+      {/* Komisja Skrutacyjna: appointed per sitting (migration 044) */}
+      {['draft', 'scheduled', 'in_progress'].includes(session.status) && (
+        <section className="mb-8">
+          <ScrutinyCommittee org={org} sessionId={session.id} canManage={canManage}
+            members={rosterRows.filter((m) => m.profile?.email).map((m) => ({ name: m.profile!.full_name, email: m.profile!.email }))} />
         </section>
       )}
 

@@ -139,8 +139,8 @@ export function NamedBreakdownToggle({ voteId, opinion = false }: { voteId: stri
 type Pending = { votes_for: number; votes_against: number; votes_abstain: number; total_eligible: number; result: NonNullable<Vote['result']> };
 
 /**
- * A vote the chair ended but the KR hasn't announced yet (migration 039).
- * Everyone sees that it's waiting; a KR member sees the result privately,
+ * A vote the chair ended but the Komisja Skrutacyjna hasn't announced yet
+ * (migrations 039/044). Everyone sees that it's waiting; a committee member sees the result privately,
  * checks it and announces it - only then does it reach the room.
  */
 export function PendingAnnouncement({ vote, isAuditor, size = 'sm' }: { vote: Vote; isAuditor: boolean; size?: 'sm' | 'lg' }) {
@@ -168,8 +168,8 @@ export function PendingAnnouncement({ vote, isAuditor, size = 'sm' }: { vote: Vo
     const supabase = createClient();
     const { error } = await supabase.rpc('announce_vote_results', { p_vote_id: vote.id });
     setBusy(false);
-    if (failed(error, error?.message?.includes('already_announced') ? 'Wyniki zostały już ogłoszone.' : 'Nie udało się ogłosić wyników.')) return;
-    void supabase.rpc('log_audit', { p_action: 'vote.announced', p_target_type: 'vote', p_target_id: vote.id, p_metadata: {} });
+    // announce_vote_results writes the audit entry itself (migration 044).
+    failed(error, error?.message?.includes('already_announced') ? 'Wyniki zostały już ogłoszone.' : 'Nie udało się ogłosić wyników.');
   };
 
   if (size === 'lg') {
@@ -178,7 +178,7 @@ export function PendingAnnouncement({ vote, isAuditor, size = 'sm' }: { vote: Vo
         <div className="text-xl font-medium uppercase tracking-[0.2em] text-zinc-500">{what}</div>
         <div className="mx-auto mt-3 max-w-4xl text-4xl font-semibold leading-tight tracking-tight text-zinc-200">{title}</div>
         <div className="mt-10 inline-flex items-center gap-3 rounded-[2rem] px-12 py-6 text-4xl font-semibold text-amber-200 ring-2 ring-amber-500/40 bg-amber-500/10">
-          <ShieldCheck className="h-10 w-10" /> Wyniki ogłosi Komisja Rewizyjna
+          <ShieldCheck className="h-10 w-10" /> Wyniki ogłosi Komisja Skrutacyjna
         </div>
       </div>
     );
@@ -194,10 +194,10 @@ export function PendingAnnouncement({ vote, isAuditor, size = 'sm' }: { vote: Vo
       <p className="mt-2 text-[17px] font-semibold leading-snug text-zinc-100 [overflow-wrap:anywhere]">{title}</p>
       {vote.question && <p className="mt-1 text-[14px] leading-snug text-zinc-400">{vote.question}</p>}
       {!isAuditor ? (
-        <p className="mt-2 text-[14px] text-zinc-400">Oddano {vote.secret_cast_count} głosów. Wyniki ogłosi Komisja Rewizyjna.</p>
+        <p className="mt-2 text-[14px] text-zinc-400">Oddano {vote.secret_cast_count} głosów. Wyniki ogłosi Komisja Skrutacyjna.</p>
       ) : (
         <div className="mt-3 space-y-3">
-          <p className="text-[13px] text-zinc-400">Widzisz wynik jako Komisja Rewizyjna. Sprawdź go i ogłoś; do tego czasu nikt inny go nie zna.</p>
+          <p className="text-[13px] text-zinc-400">Widzisz wynik jako Komisja Skrutacyjna. Sprawdź go i ogłoś; do tego czasu nikt inny go nie zna.</p>
           {election ? (
             <div className="space-y-1 rounded-xl bg-zinc-900/60 p-3 ring-1 ring-zinc-800">
               {(pending?.voteId === vote.id ? pending.election : []).map((r) => (

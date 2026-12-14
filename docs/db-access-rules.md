@@ -29,6 +29,13 @@ Wszystkie uwzględniają superadmina (`is_platform_admin()`) i wymagają
 | `user_can_manage_session(session_id)` | `admin`/`chair` w kadencji posiedzenia albo jest jego prowadzącym (`chaired_by`) | posiedzenie |
 | `user_can_write_protocol(session_id)` | może prowadzić posiedzenie, jest protokolantem (`secretary`) albo `protocol_by` | posiedzenie |
 | `get_user_role(term_id)` | rola w tej kadencji (do wyświetlania, nie do decyzji o dostępie) | kadencja |
+| `user_is_session_auditor(session_id)` | jest w Komisji Skrutacyjnej posiedzenia (`session_scrutineers`, tylko póki posiedzenie trwa), a gdy komisji nie wyznaczono: aktywny członek KR (`auditor`) | posiedzenie |
+
+**Komisja Skrutacyjna (migracja 044)** wyznaczana jest na każde posiedzenie, po
+adresie email, także spoza rady. Gość komisji nie ma mandatu, więc nie przechodzi
+`user_has_org_access`: wszystko, czego potrzebuje, daje `scrutiny_state()`, a temat
+realtime `session:<id>` przepuszcza go przez `user_is_session_auditor`. Nie
+rozszerzaj dla niego reguł odczytu całej organizacji.
 
 Aplikacja liczy to samo w `getOrgContext()` ([src/lib/org.ts](../src/lib/org.ts)).
 Zmieniając jedną stronę, zmień drugą, inaczej UI pokaże przycisk, którego baza

@@ -33,6 +33,8 @@ export async function proxy(request: NextRequest) {
   const isPublicRoute =
     request.nextUrl.pathname === '/login' ||
     request.nextUrl.pathname === '/auth/callback' ||
+    // One-time Komisja Skrutacyjna link: signs in on a tap (the token is the credential).
+    request.nextUrl.pathname === '/wejscie' ||
     request.nextUrl.pathname.startsWith('/public') ||
     // Cron routes authenticate with CRON_SECRET themselves.
     request.nextUrl.pathname.startsWith('/api/cron/') ||

@@ -8,6 +8,10 @@ export default async function NoAccessPage() {
   const supabase = await createServerSupabase();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect('/login');
+  // Appointed to a Komisja Skrutacyjna meanwhile ("Sprawdź ponownie" lands here too).
+  const { data: scrutiny } = await supabase.rpc('my_scrutiny_sessions');
+  const s = (scrutiny as { session_id: string; org_slug: string }[] | null)?.[0];
+  if (s) redirect(`/${s.org_slug}/komisja/${s.session_id}`);
 
   return (
     <div className="pt-safe pb-safe flex min-h-dvh items-center justify-center bg-zinc-950 px-5">

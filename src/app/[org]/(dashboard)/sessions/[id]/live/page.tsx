@@ -17,7 +17,8 @@ import { AgendaComments } from '@/components/session/agenda-comments';
 import { NotificationNudge } from '@/components/pwa/notification-toggle';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ClosedVoteCard, NamedBreakdownToggle, PendingAnnouncement } from '@/components/session/vote-result';
-import { Check, MonitorUp, Square, X } from 'lucide-react';
+import { Check, MonitorUp, ShieldCheck, Square, X } from 'lucide-react';
+import { ScrutinyCommittee } from '@/components/session/scrutiny-committee';
 import { broadcastPush } from '@/lib/push-client';
 import { useWakeLock } from '@/lib/use-wake-lock';
 import { settleMotionVote } from '@/lib/motions';
@@ -39,6 +40,20 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
     myMandate, myBallot, quorum, presentCount, roster, candidates, floorRequests, isPlatformAdmin, refetch, markMyBallot,
   } = useLiveSession(sessionId);
   const [dismissedId, setDismissedId] = useState<string | null>(null);
+
+  // Komisja Skrutacyjna of this sitting (or the KR when none is appointed) sees
+  // and announces results - decided by the DB (migration 044), not by role.
+  const pendingCount = closedVotes.filter((v) => !v.results_announced_at).length;
+  const [isAuditor, setIsAuditor] = useState(false);
+  useEffect(() => {
+    if (!sessionId) return;
+    let live = true;
+    supabase.rpc('user_is_session_auditor', { p_session_id: sessionId })
+      .then(({ data }) => { if (live) setIsAuditor(data === true); });
+    return () => { live = false; };
+    // Re-checked when a result starts waiting (the committee may have changed meanwhile).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId, pendingCount]);
 
   const isChair =
     isPlatformAdmin ||
@@ -162,7 +177,9 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
     const { error } = await supabase.from('sessions')
       .update({ status: 'protocol_pending', closed_at: new Date().toISOString() })
       .eq('id', sessionId);
-    if (failed(error, 'Nie udało się zamknąć posiedzenia.')) return;
+    if (failed(error, error?.message?.includes('results_not_announced')
+      ? 'Wyniki części głosowań czekają na ogłoszenie przez Komisję Skrutacyjną. Zamknij posiedzenie po ogłoszeniu.'
+      : 'Nie udało się zamknąć posiedzenia.')) return;
     await supabase.rpc('log_audit', { p_action: 'session.closed', p_target_type: 'session', p_target_id: sessionId, p_metadata: {} });
   };
 
@@ -191,10 +208,9 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
   const nameByMandate = new Map(
     attendance.map((a) => [a.mandate_id, a.mandate?.profile?.full_name ?? '-'])
   );
-  // Ended but not yet announced by the KR (migration 039) vs announced results.
+  // Ended but not yet announced by the committee (migrations 039/044) vs announced results.
   const pendingVotes = closedVotes.filter((v) => !v.results_announced_at);
   const lastMotion = closedVotes.find((v) => v.vote_kind !== 'election' && !!v.results_announced_at) ?? null;
-  const isAuditor = isPlatformAdmin || myMandate?.role === 'auditor';
   const currentItem = agendaItems.find((i) => i.status === 'in_progress') ?? null;
   const currentIdx = currentItem ? agendaItems.indexOf(currentItem) : -1;
 
@@ -214,6 +230,12 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
           >
             <MonitorUp className="h-4 w-4" /> Widok rzutnika
           </Link>
+          {isAuditor && (
+            <Link href={`/${org}/komisja/${sessionId}`}
+              className="press inline-flex h-10 items-center gap-1.5 rounded-xl border border-amber-700/70 px-3.5 text-[14px] font-medium text-amber-200 hover:bg-amber-900/20">
+              <ShieldCheck className="h-4 w-4" /> Panel komisji
+            </Link>
+          )}
           {isChair && session.status === 'in_progress' && (
             <button
               onClick={closeSession}
@@ -318,7 +340,7 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
         </div>
       )}
 
-      {/* Ended, waiting for the KR to announce (the KR sees the result + 'Ogłoś wyniki') */}
+      {/* Ended, waiting for the committee to announce (it sees the result + 'Ogłoś wyniki') */}
       {!activeVote && pendingVotes.map((v) => (
         <PendingAnnouncement key={v.id} vote={v} isAuditor={isAuditor} />
       ))}
@@ -342,6 +364,12 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
           attendance={attendance}
           mode={session.attendance_mode}
         />
+      )}
+
+      {/* Komisja Skrutacyjna: appointed at the sitting, can change during it */}
+      {isChair && (
+        <ScrutinyCommittee org={org} sessionId={sessionId} canManage
+          members={roster.filter((m) => m.profile?.email).map((m) => ({ name: m.profile.full_name, email: m.profile.email }))} />
       )}
 
       {/* Transmission (YouTube) */}
@@ -429,7 +457,7 @@ function VoteResults({ votes }: { votes: Vote[] }) {
   return (
     <div className="mt-2 space-y-1.5">
       {votes.map((v) => !v.results_announced_at ? (
-        <div key={v.id} className="pl-7 text-xs text-amber-300">Zakończone · wyniki ogłosi Komisja Rewizyjna</div>
+        <div key={v.id} className="pl-7 text-xs text-amber-300">Zakończone · wyniki ogłosi Komisja Skrutacyjna</div>
       ) : v.vote_kind === 'election' ? (
         <div key={v.id}>
           <div className="pl-7 text-xs font-medium text-amber-300">Wynik wyborów ({v.secret_cast_count} głosów)</div>
@@ -459,7 +487,7 @@ function PastVotesSection({ votes }: { votes: Vote[] }) {
         {votes.map((v) => !v.results_announced_at ? (
           <div key={v.id} className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/50 px-4 py-3">
             <div className="min-w-0 text-sm text-zinc-300">{v.title.replace(/^(Głosowanie|Opinia|Wybory):\s*/i, '')}</div>
-            <span className="shrink-0 rounded-full bg-amber-900/50 px-2 py-0.5 text-xs font-medium text-amber-300">Oczekuje na KR</span>
+            <span className="shrink-0 rounded-full bg-amber-900/50 px-2 py-0.5 text-xs font-medium text-amber-300">Czeka na ogłoszenie</span>
           </div>
         ) : v.vote_kind === 'election' ? (
           <div key={v.id} className="rounded-2xl border border-zinc-800 bg-zinc-900/50 px-4 py-3">

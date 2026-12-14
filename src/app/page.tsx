@@ -13,8 +13,14 @@ export default async function Home() {
   await supabase.rpc('accept_my_invitations');
 
   const orgs = await getMyOrgs();
-  // Signed in but no active mandate anywhere → explain instead of bouncing to /login
-  // (which the proxy would bounce straight back here: redirect loop).
-  if (orgs.length === 0) redirect('/brak-dostepu');
+  if (orgs.length === 0) {
+    // A Komisja Skrutacyjna guest (no mandate) goes straight to the committee panel.
+    const { data: scrutiny } = await supabase.rpc('my_scrutiny_sessions');
+    const s = (scrutiny as { session_id: string; org_slug: string }[] | null)?.[0];
+    if (s) redirect(`/${s.org_slug}/komisja/${s.session_id}`);
+    // Signed in but no active mandate anywhere → explain instead of bouncing to /login
+    // (which the proxy would bounce straight back here: redirect loop).
+    redirect('/brak-dostepu');
+  }
   redirect(`/${orgs[0].slug}/sessions`);
 }

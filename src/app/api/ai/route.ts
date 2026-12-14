@@ -34,6 +34,9 @@ export async function POST(request: Request) {
   const supabase = await createServerSupabase();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Brak autoryzacji.' }, { status: 401 });
+  // Members of an org only - not e.g. a Komisja Skrutacyjna guest account.
+  const { data: orgIds } = await supabase.rpc('get_user_org_ids');
+  if (!(orgIds as unknown[] | null)?.length) return NextResponse.json({ error: 'Brak uprawnień.' }, { status: 403 });
 
   const { task, text } = await request.json().catch(() => ({}));
   const system = PROMPTS[task as string];
