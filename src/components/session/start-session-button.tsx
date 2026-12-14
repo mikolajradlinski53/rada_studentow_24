@@ -6,12 +6,14 @@ import { useRouter } from 'next/navigation';
 import { broadcastPush } from '@/lib/push-client';
 import { failed } from '@/lib/notify';
 
-export function StartSessionButtonClient({ sessionId, org }: { sessionId: string; org: string }) {
+export function StartSessionButtonClient({ sessionId, org, waitingForKr = 0 }: { sessionId: string; org: string; waitingForKr?: number }) {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
 
   const handleStart = async () => {
-    if (!confirm('Czy chcesz otworzyć posiedzenie? Radni będą mogli potwierdzać obecność.')) return;
+    if (!confirm(waitingForKr
+      ? `${waitingForKr === 1 ? '1 punkt nie został zaakceptowany' : `Punkty bez akceptacji: ${waitingForKr}`} przez Komisję Rewizyjną. Radni ich nie zobaczą i nie da się nad nimi głosować. Otworzyć posiedzenie mimo to?`
+      : 'Czy chcesz otworzyć posiedzenie? Radni będą mogli potwierdzać obecność.')) return;
 
     setLoading(true);
     const supabase = createClient();

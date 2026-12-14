@@ -10,6 +10,8 @@ export const ACTION_LABELS: Record<string, string> = {
   'session.scrutineer_added': 'Dopisano do Komisji Skrutacyjnej',
   'session.scrutineer_removed': 'Usunięto z Komisji Skrutacyjnej',
   'session.scrutineer_link': 'Wydano link wejścia dla komisji',
+  'agenda.approved': 'KR zaakceptowała punkt porządku obrad',
+  'agenda.rejected': 'KR odrzuciła punkt porządku obrad',
   'ballot.cast': 'Oddano głos',
   'attendance.checked_in': 'Potwierdzono obecność',
   'protocol.generated': 'Wygenerowano protokół',
@@ -32,6 +34,7 @@ export function auditHint(meta: Record<string, unknown> | null | undefined): str
   if (Array.isArray(m.fields) && m.fields.length) parts.push((m.fields as string[]).join(', '));
   if (typeof m.from === 'string' && typeof m.to === 'string') parts.push(`${RES_STATUS[m.from] ?? m.from} → ${RES_STATUS[m.to] ?? m.to}`);
   if (typeof m.vote_type === 'string') parts.push(m.vote_type === 'secret' ? 'tajne' : 'jawne');
+  if (typeof m.item === 'string') parts.push(m.item);
   if (typeof m.email === 'string') parts.push(m.email);
   if (typeof m.note === 'string') parts.push(m.note);
   return parts.length ? parts.join(' · ') : null;

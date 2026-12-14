@@ -45,9 +45,11 @@ function useIdle(ms: number) {
 }
 
 export function ProjectorView({ sessionId }: { sessionId: string }) {
-  const { loading, session, agendaItems, attendance, activeVote, closedVotes, openVoterIds, quorum, presentCount, candidates, floorRequests } =
+  const { loading, session, agendaItems: allItems, attendance, activeVote, closedVotes, openVoterIds, quorum, presentCount, candidates, floorRequests } =
     useLiveSession(sessionId);
   const supabase = createClient();
+  // The chair's projector session can read items the KR hasn't approved yet (migration 048).
+  const agendaItems = allItems.filter((i) => (i.approval_status ?? 'approved') === 'approved');
   const breakRemaining = useCountdown(session?.on_break_until ?? null);
   const now = useClock();
   const idle = useIdle(2500);

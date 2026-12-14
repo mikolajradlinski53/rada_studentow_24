@@ -29,7 +29,8 @@ export async function loadProtocolData(supabase: SupabaseClient, sessionId: stri
     supabase.rpc('calculate_quorum', { p_session_id: sessionId }),
     supabase.from('attendance').select('mandate_id, status, mandate:mandates(profile:profiles(full_name))').eq('session_id', sessionId),
     supabase.from('mandates').select('id, role, profile:profiles(full_name)').eq('term_id', session.term_id).eq('is_active', true),
-    supabase.from('agenda_items').select('id, position, title, item_type, discussion_notes, started_at, ended_at').eq('session_id', sessionId).order('position'),
+    supabase.from('agenda_items').select('id, position, title, item_type, discussion_notes, started_at, ended_at')
+      .eq('session_id', sessionId).eq('approval_status', 'approved').order('position'), // KR-approved agenda only (048)
     supabase.from('votes')
       .select('id, agenda_item_id, floor_request_id, title, question, vote_type, vote_kind, seats, secret_cast_count, deciding_vote, result, votes_for, votes_against, votes_abstain')
       .eq('session_id', sessionId).eq('status', 'closed').order('closed_at'),

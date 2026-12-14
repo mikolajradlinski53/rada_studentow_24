@@ -10,7 +10,8 @@ export const runtime = 'nodejs';
 // The chair's client calls this right after opening a vote / session. Who may
 // broadcast, dedupe and recipient selection all live in the
 // claim_push_broadcast RPC (migration 014) — this route only signs and sends.
-type PushEvent = 'vote_opened' | 'session_opened' | 'poll_opened';
+type PushEvent = 'vote_opened' | 'session_opened' | 'poll_opened' | 'agenda_review' | 'agenda_reviewed';
+const EVENTS: PushEvent[] = ['vote_opened', 'session_opened', 'poll_opened', 'agenda_review', 'agenda_reviewed'];
 
 type Payload = PushPayload;
 
@@ -24,7 +25,7 @@ export async function POST(request: Request) {
   if (!user) return NextResponse.json({ error: 'Brak autoryzacji.' }, { status: 401 });
 
   const { event, id } = (await request.json().catch(() => ({}))) as { event?: PushEvent; id?: string };
-  if (!event || !['vote_opened', 'session_opened', 'poll_opened'].includes(event) || typeof id !== 'string') {
+  if (!event || !EVENTS.includes(event) || typeof id !== 'string') {
     return NextResponse.json({ error: 'Niepoprawne dane wejściowe.' }, { status: 400 });
   }
 
@@ -57,6 +58,35 @@ async function buildPayload(
   event: PushEvent,
   id: string
 ): Promise<Payload | null> {
+  // Komisja Rewizyjna approves the agenda (migration 048).
+  if (event === 'agenda_review' || event === 'agenda_reviewed') {
+    const { data: item } = await supabase
+      .from('agenda_items')
+      .select('title, approval_status, approval_note, session_id, session:sessions(title, organ:organs(org:organizations(slug)))')
+      .eq('id', id).maybeSingle();
+    if (!item) return null;
+    const sess = (item as unknown as { session?: { title?: string; organ?: { org?: { slug?: string } } } }).session;
+    const slug = sess?.organ?.org?.slug;
+    if (!slug) return null;
+    if (event === 'agenda_review') {
+      return {
+        title: '📝 Punkt porządku obrad do akceptacji',
+        body: `${item.title}
+${sess?.title ?? ''}`,
+        url: `/${slug}/review`,
+        tag: `agenda-review-${item.session_id}`, // one notification per sitting, replaced by the latest
+      };
+    }
+    const ok = item.approval_status === 'approved';
+    return {
+      title: ok ? '✅ KR zaakceptowała punkt' : '↩️ KR odrzuciła punkt',
+      body: `${item.title}${!ok && item.approval_note ? `
+Uwaga: ${item.approval_note}` : ''}`,
+      url: `/${slug}/sessions/${item.session_id}`,
+      tag: `agenda-reviewed-${id}`,
+    };
+  }
+
   if (event === 'poll_opened') {
     const { data: poll } = await supabase
       .from('polls').select('title, closes_at, term:terms(organ:organs(org:organizations(slug)))').eq('id', id).maybeSingle();

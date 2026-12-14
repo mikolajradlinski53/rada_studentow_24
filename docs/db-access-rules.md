@@ -29,6 +29,7 @@ Wszystkie uwzględniają superadmina (`is_platform_admin()`) i wymagają
 | `user_can_manage_session(session_id)` | `admin`/`chair` w kadencji posiedzenia albo jest jego prowadzącym (`chaired_by`) | posiedzenie |
 | `user_can_write_protocol(session_id)` | może prowadzić posiedzenie, jest protokolantem (`secretary`) albo `protocol_by` | posiedzenie |
 | `get_user_role(term_id)` | rola w tej kadencji (do wyświetlania, nie do decyzji o dostępie) | kadencja |
+| `user_is_term_kr(term_id)` | ma aktywny mandat Komisji Rewizyjnej (`auditor`) w tej kadencji; akceptuje porządek obrad (migracja 048) | kadencja |
 | `user_is_session_auditor(session_id)` | jest w Komisji Skrutacyjnej posiedzenia (`session_scrutineers`, tylko póki posiedzenie trwa), a gdy komisji nie wyznaczono: aktywny członek KR (`auditor`) | posiedzenie |
 
 **Komisja Skrutacyjna (migracja 044)** wyznaczana jest na każde posiedzenie, po
@@ -101,3 +102,12 @@ Minimum dla każdej nowej reguły:
 - osoba z aktywnym mandatem we właściwej kadencji może;
 - osoba z mandatem nieaktywnym nie może;
 - osoba z mandatem z innej kadencji (albo innej organizacji) nie może.
+
+**Akceptacja porządku obrad (migracja 048).** Punkt dodany lub zmieniony
+(tytuł, rodzaj, jawne/tajne, pytanie, projekt uchwały) przed posiedzeniem, w
+kadencji z aktywną KR, dostaje `approval_status = 'pending'`. Radni widzą tylko
+punkty `approved` (reguła `agenda_read`), głosowanie nad niezaakceptowanym punktem
+blokuje `guard_vote_item_approved`. Status zmienia wyłącznie
+`review_agenda_item()`; trigger `agenda_approval` odrzuca zmianę kolumn
+akceptacji z API. Trigger celowo nie jest `SECURITY DEFINER`: musi widzieć rolę
+wywołującego w `current_user`.

@@ -121,7 +121,8 @@ export default async function SessionDetailPage({
 
         {(canStart || isLive || showProtocol) && (
           <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
-            {canStart && <StartSessionButtonClient sessionId={session.id} org={org} />}
+            {canStart && <StartSessionButtonClient sessionId={session.id} org={org}
+              waitingForKr={(agendaItems ?? []).filter((i) => i.approval_status !== 'approved').length} />}
             {isLive && (
               <Link href={`/${org}/sessions/${session.id}/live`}
                 className="press flex h-12 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-[15px] font-semibold text-white hover:bg-emerald-500">
@@ -165,7 +166,7 @@ export default async function SessionDetailPage({
         {/* After the sitting the agenda is a record: only materials can still be added. */}
         <AgendaEditor sessionId={session.id} initialItems={agendaItems ?? []} canEdit={canManage && upcoming}
           canManageMaterials={canManage} canEditVoting={canManage && (upcoming || isLive)}
-          orgId={ctx.org.id} myMandateId={ctx.mandateId} />
+          orgId={ctx.org.id} myMandateId={ctx.mandateId} canReview={ctx.role === 'auditor' && (upcoming || isLive)} />
       </section>
 
       {/* Resolutions from passed votes */}

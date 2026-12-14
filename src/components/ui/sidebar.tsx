@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { clsx } from 'clsx';
-import { BarChart3, CalendarDays, FileText, ShieldCheck, Settings, UserRound, Vote } from 'lucide-react';
+import { BarChart3, CalendarDays, ClipboardCheck, FileText, ShieldCheck, Settings, UserRound, Vote } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { subscribeTopic } from '@/lib/realtime';
 import { ROLE_LABEL } from '@/lib/roles';
@@ -26,6 +26,8 @@ const NAV_ITEMS: NavItem[] = [
   { module: 'resolutions', path: 'resolutions', label: 'Uchwały', short: 'Uchwały', icon: FileText, roles: null },
   { module: 'sessions', path: 'polls', label: 'Ankiety', short: 'Ankiety', icon: Vote, roles: null, desktopOnly: true },
   { module: 'sessions', path: 'stats', label: 'Frekwencja', short: 'Frekwencja', icon: BarChart3, roles: null, desktopOnly: true },
+  // Komisja Rewizyjna approves the agenda (migration 048).
+  { module: 'sessions', path: 'review', label: 'Akceptacja porządku', short: 'Akceptacja', icon: ClipboardCheck, roles: ['auditor'] },
   { module: 'audit', path: 'audit', label: 'Logi', short: 'Logi', icon: ShieldCheck, roles: ['admin', 'chair', 'auditor'] },
   { module: null, path: 'admin', label: 'Administracja', short: 'Admin', icon: Settings, roles: ['admin'] },
 ];
@@ -39,6 +41,8 @@ interface SidebarProps {
   role: string;
   modules: OrgModule[];
   orgs: { id: string; slug: string; name: string }[];
+  /** Counters on nav items, by path (e.g. agenda items waiting for the KR). */
+  badges?: Record<string, number>;
 }
 
 function visibleNav(modules: OrgModule[], role: string) {
@@ -134,13 +138,22 @@ export function AppShell({ children, accent, ...props }: SidebarProps & { childr
         <div className="mx-auto max-w-5xl px-4 py-5 md:px-6 md:py-8 print:max-w-none print:p-0">{children}</div>
       </main>
 
-      <MobileTabBar orgSlug={props.orgSlug} role={props.role} modules={props.modules} liveId={liveId} />
+      <MobileTabBar orgSlug={props.orgSlug} role={props.role} modules={props.modules} liveId={liveId} badges={props.badges} />
     </div>
   );
 }
 
 /** Mobile bottom tab bar — thumb-reachable navigation like a native app. */
-function MobileTabBar({ orgSlug, role, modules, liveId }: Pick<SidebarProps, 'orgSlug' | 'role' | 'modules'> & { liveId: string | null }) {
+function Badge({ n, className }: { n?: number; className?: string }) {
+  if (!n) return null;
+  return (
+    <span className={clsx('flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-amber-500 px-1 text-[11px] font-semibold tabular-nums text-zinc-950', className)}>
+      {n > 99 ? '99+' : n}
+    </span>
+  );
+}
+
+function MobileTabBar({ orgSlug, role, modules, liveId, badges }: Pick<SidebarProps, 'orgSlug' | 'role' | 'modules' | 'badges'> & { liveId: string | null }) {
   const pathname = usePathname();
   const items = [
     ...visibleNav(modules, role).filter((i) => !i.desktopOnly),
@@ -174,6 +187,7 @@ function MobileTabBar({ orgSlug, role, modules, liveId }: Pick<SidebarProps, 'or
                 <Icon className="h-[19px] w-[19px]" />
               </span>
               <span className="max-w-full truncate px-0.5">{item.short}</span>
+              <Badge n={badges?.[item.path]} className="absolute right-[calc(50%-22px)] top-1.5" />
               {item.path === 'sessions' && liveId && (
                 <span className="absolute right-[calc(50%-18px)] top-2.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-zinc-950" />
               )}
@@ -186,7 +200,7 @@ function MobileTabBar({ orgSlug, role, modules, liveId }: Pick<SidebarProps, 'or
 }
 
 function SidebarInner({
-  orgSlug, orgName, logoUrl, userName, role, modules, orgs, liveHref,
+  orgSlug, orgName, logoUrl, userName, role, modules, orgs, liveHref, badges,
 }: SidebarProps & { liveHref: string | null }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -239,7 +253,8 @@ function SidebarInner({
               )}
             >
               <item.icon className="h-4 w-4 shrink-0" />
-              {item.label}
+              <span className="min-w-0 flex-1 truncate">{item.label}</span>
+              <Badge n={badges?.[item.path]} />
             </Link>
           );
         })}

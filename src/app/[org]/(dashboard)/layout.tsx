@@ -26,6 +26,16 @@ export default async function DashboardLayout({
   ]);
   if (!ctx) notFound(); // org missing OR no active mandate here → isolation gate
 
+  // Komisja Rewizyjna: agenda items waiting for its approval (migration 048).
+  let reviewCount = 0;
+  if (ctx.role === 'auditor') {
+    const { count } = await supabase.from('agenda_items')
+      .select('id, sessions!inner(term_id, status)', { count: 'exact', head: true })
+      .eq('approval_status', 'pending').eq('sessions.term_id', ctx.termId)
+      .in('sessions.status', ['draft', 'scheduled', 'in_progress']);
+    reviewCount = count ?? 0;
+  }
+
   return (
     <AppShell
       accent={ctx.org.accent_color}
@@ -37,6 +47,7 @@ export default async function DashboardLayout({
       role={ctx.role}
       modules={ctx.org.enabled_modules}
       orgs={orgs}
+      badges={{ review: reviewCount }}
     >
       {children}
     </AppShell>

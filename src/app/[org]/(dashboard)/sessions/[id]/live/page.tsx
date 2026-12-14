@@ -405,12 +405,18 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 items-start gap-2">
                   <span className="w-5 shrink-0 pt-px text-xs text-zinc-500">{idx + 1}.</span>
-                  <span className="text-sm text-zinc-200">{item.title}{item.vote_question && <span className="mt-0.5 block text-[13px] text-zinc-400">{item.vote_question}</span>}</span>
+                  <span className="text-sm text-zinc-200">{item.title}{item.vote_question && <span className="mt-0.5 block text-[13px] text-zinc-400">{item.vote_question}</span>}
+                    {(item.approval_status ?? 'approved') !== 'approved' && (
+                      <span className="mt-1 block text-[12px] font-medium text-amber-300">
+                        {item.approval_status === 'rejected' ? 'Odrzucone przez KR' : 'Czeka na akceptację KR'} · radni go nie widzą
+                      </span>
+                    )}
+                  </span>
                   {item.status === 'in_progress' && (
                     <span className="shrink-0 rounded-full bg-indigo-600 px-2 py-0.5 text-[11px] font-medium text-white">Teraz</span>
                   )}
                 </div>
-                {isChair && session.status === 'in_progress' && !activeVote && item.status !== 'in_progress' && item.status !== 'completed' && (
+                {isChair && session.status === 'in_progress' && !activeVote && item.status !== 'in_progress' && item.status !== 'completed' && (item.approval_status ?? 'approved') === 'approved' && (
                   <button onClick={() => setItemStatus(item, 'in_progress')}
                     className="press h-9 rounded-xl border border-zinc-700 px-3 text-[13px] font-medium text-zinc-300 hover:border-zinc-500">
                     Rozpocznij punkt
@@ -422,7 +428,7 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
                     Zakończ punkt
                   </button>
                 )}
-                {isChair && !activeVote && item.status !== 'completed' && (item.item_type === 'resolution' || item.item_type === 'opinion') && (
+                {isChair && !activeVote && item.status !== 'completed' && (item.approval_status ?? 'approved') === 'approved' && (item.item_type === 'resolution' || item.item_type === 'opinion') && (
                   // Open/secret announced on the agenda -> only that button (migration 037).
                   <div className="flex gap-1.5 pl-7 sm:pl-0">
                     {(['open', 'secret'] as const).filter((t) => !item.vote_type || item.vote_type === t).map((t) => {
@@ -438,7 +444,7 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
                     })}
                   </div>
                 )}
-                {isChair && !activeVote && item.status !== 'completed' && item.item_type === 'election' && (
+                {isChair && !activeVote && item.status !== 'completed' && (item.approval_status ?? 'approved') === 'approved' && item.item_type === 'election' && (
                   <ElectionOpener sessionId={sessionId} item={item}
                     onOpened={() => { if (item.status !== 'in_progress') void setItemStatus(item, 'in_progress'); }} />
                 )}

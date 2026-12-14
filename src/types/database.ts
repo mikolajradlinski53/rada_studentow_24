@@ -9,6 +9,7 @@ export type AttendanceStatus = 'present' | 'absent' | 'late' | 'excused' | 'left
 export type AttendanceMode = 'self' | 'chair';
 export type AgendaItemType = 'procedural' | 'discussion' | 'resolution' | 'election' | 'information' | 'opinion';
 export type AgendaItemStatus = 'pending' | 'in_progress' | 'completed' | 'postponed';
+export type AgendaApprovalStatus = 'pending' | 'approved' | 'rejected';
 export type VoteType = 'open' | 'secret';
 export type VoteKind = 'motion' | 'election' | 'opinion';
 export type VoteThreshold = 'simple_majority' | 'absolute_majority' | 'two_thirds';
@@ -144,6 +145,11 @@ export interface AgendaItem {
   description: string | null;
   status: AgendaItemStatus;
   discussion_notes: string | null;
+  /** Komisja Rewizyjna approval (migration 048): councillors see approved items only. */
+  approval_status: AgendaApprovalStatus;
+  approval_note: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
   started_at: string | null;
   ended_at: string | null;
   created_at: string;
