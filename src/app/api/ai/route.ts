@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { llmConfig } from '@/lib/ai-config';
 
 export const runtime = 'nodejs';
 
@@ -26,9 +27,9 @@ const PROMPTS: Record<string, string> = {
 };
 
 export async function POST(request: Request) {
-  const url = process.env.LLM_API_URL;
-  if (!url) {
-    return NextResponse.json({ error: 'Asystent AI niedostępny, administrator nie ustawił LLM_API_URL.' }, { status: 501 });
+  const cfg = llmConfig();
+  if (!cfg) {
+    return NextResponse.json({ error: 'Asystent AI niedostępny, administrator nie ustawił GROQ_API_KEY ani LLM_API_URL.' }, { status: 501 });
   }
 
   const supabase = await createServerSupabase();
@@ -48,15 +49,15 @@ export async function POST(request: Request) {
   }
 
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (process.env.LLM_API_TOKEN) headers.Authorization = `Bearer ${process.env.LLM_API_TOKEN}`;
+  if (cfg.token) headers.Authorization = `Bearer ${cfg.token}`;
 
   let resp: Response;
   try {
-    resp = await fetch(url, {
+    resp = await fetch(cfg.url, {
       method: 'POST',
       headers,
       body: JSON.stringify({
-        model: process.env.LLM_MODEL || 'llama3.1',
+        model: cfg.model,
         messages: [{ role: 'system', content: system }, { role: 'user', content: text }],
         temperature: 0.2,
         stream: true,

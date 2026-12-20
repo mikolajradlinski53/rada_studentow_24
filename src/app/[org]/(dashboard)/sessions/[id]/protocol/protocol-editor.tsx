@@ -22,8 +22,9 @@ const STATUSES = Object.keys(STATUS_LABEL) as ProtocolStatus[];
 export type ItemFacts = { id: string; title: string; notes: string; speakers: string[]; facts: string[] };
 
 export function ProtocolEditor({
-  org, sessionId, sessionTitle, sessionLive, canEdit, items, initialBody, initialStatus, generatedAt, aiEnabled, transcribeEnabled,
+  org, orgId, sessionId, sessionTitle, sessionLive, canEdit, items, initialBody, initialStatus, generatedAt, aiEnabled, transcribeEnabled,
 }: {
+  orgId: string;
   org: string;
   sessionId: string;
   sessionTitle: string;
@@ -59,11 +60,18 @@ export function ProtocolEditor({
   };
 
   const transcribe = async (file: File) => {
+    if (file.size > 25 * 1024 * 1024) { setMsg('Nagranie ma ponad 25 MB. Podziel je albo zapisz w niższej jakości (np. mp3 64 kbps).'); return; }
     setTranscribing(true); setMsg(null);
     try {
-      const fd = new FormData();
-      fd.append('file', file);
-      const res = await fetch('/api/transcribe', { method: 'POST', body: fd });
+      // Straight to the private bucket (migration 049): a function request body is capped at ~4.5 MB.
+      const ext = (file.name.split('.').pop() || 'webm').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const path = `${orgId}/${sessionId}/${crypto.randomUUID()}.${ext}`;
+      const { error: upErr } = await createClient().storage.from('recordings')
+        .upload(path, file, { contentType: file.type || undefined, upsert: false });
+      if (upErr) { setMsg('Nie udało się wysłać nagrania. Sprawdź format (mp3, m4a, wav, webm, ogg).'); return; }
+      const res = await fetch('/api/transcribe', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId, path }),
+      });
       const data = await res.json();
       if (!res.ok) { setMsg(data.error ?? 'Nie udało się przetranskrybować.'); return; }
       setBody((b) => `${b}\n\n${(data.text as string).trim()}`.trim());
@@ -170,7 +178,7 @@ export function ProtocolEditor({
             {hasProtocol && transcribeEnabled && (
               <label className={clsx('press flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-700 px-3.5 text-[13px] font-medium text-zinc-200 hover:border-zinc-500',
                 transcribing && 'pointer-events-none opacity-50')}>
-                <Mic className="h-4 w-4" /> {transcribing ? 'Transkrybuję…' : 'Wgraj nagranie (do 24 MB)'}
+                <Mic className="h-4 w-4" /> {transcribing ? 'Transkrybuję…' : 'Wgraj nagranie (do 25 MB)'}
                 <input type="file" accept="audio/*" className="hidden" disabled={transcribing}
                   onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void transcribe(f); }} />
               </label>

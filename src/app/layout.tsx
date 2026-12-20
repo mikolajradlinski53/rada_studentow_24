@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ServiceWorkerRegister } from "@/components/pwa/service-worker";
+import { VersionGuard } from "@/components/pwa/version-guard";
 import { themeBootScript } from "@/lib/theme";
 import "./globals.css";
 
@@ -54,6 +55,7 @@ export default function RootLayout({
       <body className="min-h-full bg-zinc-950 text-zinc-100 font-sans">
         {children}
         <ServiceWorkerRegister />
+        <VersionGuard />
       </body>
     </html>
   );

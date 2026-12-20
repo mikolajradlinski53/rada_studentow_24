@@ -9,6 +9,23 @@ Co robi asystent (w edytorach):
 - **Uchwała → „Sformatuj treść (AI)"**: treść w strukturę paragrafów (§), urzędowy język.
 - **Uchwała → „Przetłumacz na EN (AI)"**: automatyczne PL→EN (wypełnia wersję angielską).
 
+## Najszybciej: Groq (bez własnego serwera)
+
+Jedna zmienna w Vercel → Environment Variables uruchamia **i asystenta, i transkrypcję**:
+
+```
+GROQ_API_KEY=gsk_...        # console.groq.com → API Keys (darmowy limit)
+```
+
+Domyślnie: czat `llama-3.3-70b-versatile`, transkrypcja `whisper-large-v3-turbo`
+(zmiana: `LLM_MODEL` / `WHISPER_MODEL`). Treść protokołów trafia wtedy do Groq
+(USA); jeśli dane mają zostać u Was, postaw własny serwer jak niżej. Ustawione
+`LLM_API_URL` / `WHISPER_API_URL` zawsze mają pierwszeństwo przed Groq.
+
+Nagranie posiedzenia (do 25 MB) przeglądarka wysyła prosto do prywatnego bucketu
+`recordings` (migracja 049), bo Vercel przyjmuje w zapytaniu najwyżej ~4,5 MB.
+Po transkrypcji plik jest kasowany.
+
 > ⚠️ AI to **asystent-szkic** — wynik zawsze przegląda i zatwierdza protokolant /
 > Przewodniczący. Nie jest ostatecznym autorytetem prawnym.
 

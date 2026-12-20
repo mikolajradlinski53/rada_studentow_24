@@ -32,8 +32,9 @@ export function Transmission({ org, sessionId, streamUrl, isChair }: { org: stri
   const save = async (value: string | null) => {
     setBusy(true);
     const { error } = await supabase.from('sessions').update({ stream_url: value }).eq('id', sessionId);
+    setBusy(false);
     if (failed(error, 'Nie udało się zapisać transmisji.')) return;
-    setBusy(false); setEditing(false);
+    setEditing(false);
   };
 
   if (!streamUrl && !isChair) return null;

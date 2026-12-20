@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { getOrgContext } from '@/lib/org';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { aiEnabled } from '@/lib/ai-config';
 import { ResolutionEditor } from './resolution-editor';
 
 export default async function ResolutionPage({ params }: { params: Promise<{ org: string; id: string }> }) {
@@ -30,7 +31,7 @@ export default async function ResolutionPage({ params }: { params: Promise<{ org
       signature={r.signature}
       sessionTitle={session?.title ?? ''}
       canEdit={canEdit}
-      aiEnabled={!!process.env.LLM_API_URL}
+      aiEnabled={aiEnabled()}
       signerName={(r as { signer?: { full_name?: string } }).signer?.full_name ?? null}
       signedAt={r.signed_at}
       initial={{
