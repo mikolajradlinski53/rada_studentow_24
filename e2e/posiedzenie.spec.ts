@@ -123,7 +123,7 @@ test('posiedzenie od zaproszenia do zamknięcia', async ({ browser, baseURL }) =
     }
     await expect(accept).toHaveCount(0);
     await ala.reload();
-    await expect(ala.getByText('Budżet samorządu')).toBeVisible();
+    await expect(ala.getByText('Budżet samorządu', { exact: true })).toBeVisible();
   });
 
   const projector = await chair.context().newPage();
@@ -164,11 +164,11 @@ test('posiedzenie od zaproszenia do zamknięcia', async ({ browser, baseURL }) =
   await test.step('Dyskusja: głos z telefonu na rzutnik', async () => {
     await bartek.getByRole('button', { name: 'Zabierz głos' }).click();
     await chair.getByRole('button', { name: 'Udziel głosu' }).click();
-    await expect(projector.getByText('Głos ma')).toBeVisible();
+    await expect(projector.getByText('Głos ma', { exact: true })).toBeVisible();
     await expect(projector.getByText(names[1])).toBeVisible();
     await shot(projector, '03-rzutnik-glos-ma');
     await chair.getByRole('button', { name: 'Zakończ', exact: true }).click();
-    await expect(projector.getByText('Głos ma')).toBeHidden();
+    await expect(projector.getByText('Głos ma', { exact: true })).toBeHidden();
   });
 
   const cast = async (page: Page, choice: string) => {
@@ -177,10 +177,10 @@ test('posiedzenie od zaproszenia do zamknięcia', async ({ browser, baseURL }) =
     await expect(page.getByText('Głos oddany')).toBeVisible();
   };
   const announce = async (result: string) => {
-    await expect(guest.getByText('Do ogłoszenia')).toBeVisible();
+    await expect(guest.getByText('Do ogłoszenia', { exact: true })).toBeVisible();
     await expect(guest.getByText(result, { exact: true }).first()).toBeVisible();
     await guest.getByRole('button', { name: 'Ogłoś wyniki' }).click();
-    await expect(guest.getByText('Do ogłoszenia')).toBeHidden();
+    await expect(guest.getByText('Do ogłoszenia', { exact: true })).toBeHidden();
   };
 
   await test.step('Głosowanie jawne: 2 za, 1 przeciw, 1 wstrzymany', async () => {
@@ -208,7 +208,7 @@ test('posiedzenie od zaproszenia do zamknięcia', async ({ browser, baseURL }) =
 
   await test.step('Głosowanie tajne: remis i głos rozstrzygający', async () => {
     await chair.getByRole('button', { name: 'Głosuj tajnie' }).click();
-    await Promise.all(voters.map((m) => expect(m.getByText('Głosowanie tajne')).toBeVisible()));
+    await Promise.all(voters.map((m) => expect(m.getByRole('heading', { name: 'Głosowanie tajne' })).toBeVisible()));
     await Promise.all(['ZA', 'ZA', 'PRZECIW', 'PRZECIW'].map((c, i) => cast(voters[i], c)));
     await expect(chair.getByText('Wszyscy obecni zagłosowali')).toBeVisible();
     await chair.getByRole('button', { name: 'Zakończ głosowanie' }).click();
