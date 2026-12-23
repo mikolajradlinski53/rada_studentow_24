@@ -2,13 +2,15 @@
 -- back (docs/db-access-rules.md). Run: npm run db:test
 begin;
 create temp table probe_out(n int, step text, expected text, got text, ok bool) on commit drop;
-create temp table cases(n int, step text, expected text, uid uuid, q text) on commit drop;
+create temp table cases(n int, step text, expected text, uid uuid, q text, aal text default 'aal1') on commit drop;
 grant all on probe_out, cases to authenticated;
+-- The final state, also while the obligation is not switched on yet (migration 052).
+create or replace function mfa_enforced() returns boolean language sql immutable set search_path = public as 'select true';
 
 do $$
 declare
   v_term uuid; v_organ uuid; v_org uuid; v_old uuid; p uuid[]; m uuid[]; oldm uuid;
-  s uuid[] := '{}'; v uuid[] := '{}'; x uuid; y uuid; cand uuid; pend uuid; appr uuid; f1 uuid; f2 uuid; i int;
+  s uuid[] := '{}'; v uuid[] := '{}'; x uuid; y uuid; cand uuid; pend uuid; appr uuid; f1 uuid; f2 uuid; sa uuid; i int;
 begin
   select t.id, t.organ_id, o.org_id into v_term, v_organ, v_org
   from terms t join organs o on o.id = t.organ_id where t.is_active limit 1;
@@ -17,8 +19,9 @@ begin
     select mm.profile_id, mm.id from mandates mm
     where mm.term_id = v_term and mm.is_active and mm.role = 'member'
       and not exists (select 1 from platform_admins a where a.profile_id = mm.profile_id)
-    order by mm.id limit 6) q;
-  if coalesce(array_length(p, 1), 0) < 6 then raise exception 'test needs 6 active members'; end if;
+    and not exists (select 1 from auth.mfa_factors f where f.user_id = mm.profile_id)
+    order by mm.id limit 8) q;
+  if coalesce(array_length(p, 1), 0) < 8 then raise exception 'test needs 8 active members without 2FA'; end if;
 
   -- Sittings: 1 open vote, 2 secret vote, 3 election, 4 circular. Person 6 chairs the first.
   for i in 1..4 loop
@@ -55,7 +58,14 @@ begin
   insert into storage.objects (bucket_id, name)
   select 'materials', format('%s/%s/%s/probe.pdf', v_org, s[1], a) from unnest(array[pend, appr]) a;
 
-  insert into cases values
+  -- Person 7 joins the Komisja Rewizyjna; person 8 turned 2FA on; one superadmin.
+  update mandates set role = 'auditor' where id = m[7];
+  insert into attendance (session_id, mandate_id, status) values (s[1], m[8], 'present');
+  insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at, secret)
+  values (gen_random_uuid(), p[8], 'probe', 'totp', 'verified', now(), now(), 'probe');
+  select a.profile_id into sa from platform_admins a order by 1 limit 1;
+
+  insert into cases (n, step, expected, uid, q) values
   (1,  'open vote: present', 'ok', p[1], format('select cast_ballot(%L,%L,''for'')', v[1], m[1])),
   (2,  'open vote: not on the list', 'not_checked_in', p[2], format('select cast_ballot(%L,%L,''for'')', v[1], m[2])),
   (3,  'open vote: left early', 'not_checked_in', p[3], format('select cast_ballot(%L,%L,''for'')', v[1], m[3])),
@@ -92,6 +102,20 @@ begin
   (43, 'audit: ballot.cast repeated', 'ok', p[1], format('select log_audit(''ballot.cast'',''vote'',%L)', v[1])),
   (44, 'audit: chair closes the vote', 'ok', p[6], format('select log_audit(''vote.closed'',''vote'',%L)', v[1])),
   (45, 'audit: unknown action', 'ok', p[6], format('select log_audit(''made.up'',''vote'',%L)', v[1]));
+
+  insert into cases (n, step, expected, uid, aal, q) values
+  (60, '2FA: KR without it must enroll', 'ok', p[7], 'aal1', 'select 1 where mfa_status()=''enroll'''),
+  (61, '2FA: KR without it reads nothing', 'rows=0', p[7], 'aal1', format('select 1 from sessions where id=%L', s[1])),
+  (62, '2FA: KR without it has no KR rights', 'rows=0', p[7], 'aal1', format('select 1 where user_is_term_kr(%L)', v_term)),
+  (63, '2FA: KR with it reads', 'ok', p[7], 'aal2', format('select 1 from sessions where id=%L', s[1])),
+  (64, '2FA: KR with it has KR rights', 'ok', p[7], 'aal2', format('select 1 where user_is_term_kr(%L)', v_term)),
+  (65, '2FA: superadmin without it', 'rows=0', sa, 'aal1', 'select 1 where is_platform_admin()'),
+  (66, '2FA: superadmin with it', 'ok', sa, 'aal2', 'select 1 where is_platform_admin()'),
+  (67, '2FA: councillor needs none', 'ok', p[1], 'aal1', format('select 1 from sessions where id=%L', s[1])),
+  (68, '2FA: councillor who has it owes the code', 'ok', p[8], 'aal1', 'select 1 where mfa_status()=''verify'''),
+  (69, '2FA: ... reads nothing before the code', 'rows=0', p[8], 'aal1', format('select 1 from sessions where id=%L', s[1])),
+  (70, '2FA: ... cannot vote before the code', 'mfa_required', p[8], 'aal1', format('select cast_ballot(%L,%L,''for'')', v[1], m[8])),
+  (71, '2FA: ... votes after the code', 'ok', p[8], 'aal2', format('select cast_ballot(%L,%L,''for'')', v[1], m[8]));
 end $$;
 
 set local role authenticated;
@@ -99,7 +123,7 @@ do $$
 declare c record; g text; k int;
 begin
   for c in select * from cases order by n loop
-    perform set_config('request.jwt.claims', json_build_object('sub', c.uid, 'role', 'authenticated')::text, true);
+    perform set_config('request.jwt.claims', json_build_object('sub', c.uid, 'role', 'authenticated', 'aal', c.aal)::text, true);
     begin
       execute c.q;
       get diagnostics k = row_count;

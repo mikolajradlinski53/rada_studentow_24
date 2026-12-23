@@ -9,6 +9,7 @@ import { CalendarFeed } from '@/components/pwa/calendar-feed';
 import { LogoutButton, OrgSwitcher } from '@/components/ui/sidebar';
 import { ProfileForm } from './profile-form';
 import { PasswordForm } from '@/components/auth/password-form';
+import { MfaSettings } from '@/components/auth/mfa';
 import { ROLE_LABEL } from '@/lib/roles';
 
 
@@ -21,7 +22,8 @@ export default async function ProfilePage({ params }: { params: Promise<{ org: s
   const { data: { user } } = await supabase.auth.getUser();
   const { data: profile } = await supabase
     .from('profiles').select('full_name, email').eq('id', user?.id ?? '').maybeSingle();
-  const orgs = await getMyOrgs();
+  const [orgs, { data: mfaRole }] = await Promise.all([getMyOrgs(), supabase.rpc('mfa_role')]);
+  const factorId = user?.factors?.find((f) => f.factor_type === 'totp' && f.status === 'verified')?.id ?? null;
 
   return (
     <div className="max-w-lg space-y-8">
@@ -53,6 +55,11 @@ export default async function ProfilePage({ params }: { params: Promise<{ org: s
           </p>
           <PasswordForm submitLabel="Zmień hasło" />
         </div>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-sm font-medium text-zinc-400">Logowanie dwuetapowe</h2>
+        <MfaSettings factorId={factorId} required={mfaRole === true} />
       </section>
 
       {ctx.isSuperadmin && (

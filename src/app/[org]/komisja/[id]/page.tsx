@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { getAuthUser } from '@/lib/org';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { redirectIfMfaOwed } from '@/lib/mfa';
 import { ScrutinyPanel } from './scrutiny-panel';
 import { SignOutButton } from './sign-out-button';
 
@@ -16,6 +17,7 @@ export default async function ScrutinyPage({ params }: { params: Promise<{ org: 
   const supabase = await createServerSupabase();
   const { data: allowed } = await supabase.rpc('user_is_session_auditor', { p_session_id: id });
   if (allowed !== true) {
+    await redirectIfMfaOwed();
     return (
       <div className="pt-safe pb-safe flex min-h-dvh items-center justify-center bg-zinc-950 px-5">
         <div className="w-full max-w-sm text-center">

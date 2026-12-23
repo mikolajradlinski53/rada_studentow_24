@@ -70,6 +70,11 @@ nie przepuści (albo odwrotnie: baza przepuści, czego UI nie pokazuje).
    nigdy wybór. Nową akcję dopisz w `log_audit` razem z wymaganym uprawnieniem
    (migracja 051), inaczej wpis się nie zapisze.
 
+8. **Drugi składnik logowania (migracja 052).** Funkcje pomocnicze zwracają fałsz,
+   dopóki sesja nie potwierdzi kodu (`mfa_ok()`). Reguła, która sprawdza `mandates`
+   bezpośrednio, musi dołożyć `mfa_ok()` sama. Obowiązek dla superadminów, adminów
+   i KR włącza `mfa_enforced()`.
+
 ## Jak sprawdzić nową regułę
 
 Stałe testy: `npm run db:test` ([access-rules.sql](../supabase/tests/access-rules.sql)).

@@ -1,11 +1,13 @@
 import { redirect } from 'next/navigation';
 import { getMyOrgs } from '@/lib/org';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { redirectIfMfaOwed } from '@/lib/mfa';
 
 export default async function Home() {
   const supabase = await createServerSupabase();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect('/login');
+  // With 2FA on, /ustaw-haslo asks for the code first.
   if (user.user_metadata?.must_change_password) redirect('/ustaw-haslo');
 
   // Turn any pending invitations for this email into mandates (also for
@@ -14,6 +16,7 @@ export default async function Home() {
 
   const orgs = await getMyOrgs();
   if (orgs.length === 0) {
+    await redirectIfMfaOwed();
     // A Komisja Skrutacyjna guest (no mandate) goes straight to the committee panel.
     const { data: scrutiny } = await supabase.rpc('my_scrutiny_sessions');
     const s = (scrutiny as { session_id: string; org_slug: string }[] | null)?.[0];

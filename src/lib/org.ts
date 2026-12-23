@@ -1,5 +1,6 @@
 import { cache } from 'react';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { redirectIfMfaOwed } from '@/lib/mfa';
 import type { Organization, Role } from '@/types/database';
 
 export interface OrgContext {
@@ -59,9 +60,10 @@ export const getOrgContext = cache(async (slug: string): Promise<OrgContext | nu
       .limit(1).maybeSingle(),
     isSuperadmin(),
   ]);
-  if (!org || !term) return null;
+  if (!org) return null;
+  if (!term) { await redirectIfMfaOwed(); return null; }
   const own = mandate && mandate.term_id === term.id ? mandate : null;
-  if (!own && !superadmin) return null;
+  if (!own && !superadmin) { await redirectIfMfaOwed(); return null; }
 
   return {
     org: org as Organization,

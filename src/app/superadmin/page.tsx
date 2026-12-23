@@ -4,8 +4,10 @@ import { clsx } from 'clsx';
 import { Building2, ChevronLeft, ChevronRight, ShieldCheck } from 'lucide-react';
 import { isSuperadmin } from '@/lib/org';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { redirectIfMfaOwed } from '@/lib/mfa';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { NewOrgForm } from './new-org-form';
+import { MfaResetForm } from './mfa-reset-form';
 
 export const metadata = { title: 'Superadmin · RadaStudentów24' };
 
@@ -13,7 +15,7 @@ export default async function SuperadminPage() {
   const supabase = await createServerSupabase();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect('/login');
-  if (!(await isSuperadmin())) notFound();
+  if (!(await isSuperadmin())) { await redirectIfMfaOwed(); notFound(); }
 
   // Counts across tenants need the service role (members of other orgs aren't visible via RLS).
   const admin = createAdminSupabase();
@@ -68,6 +70,11 @@ export default async function SuperadminPage() {
         <section className="mt-10">
           <h2 className="mb-2.5 text-[13px] font-medium uppercase tracking-wide text-zinc-500">Nowa organizacja</h2>
           <NewOrgForm />
+        </section>
+
+        <section className="mt-10">
+          <h2 className="mb-2.5 text-[13px] font-medium uppercase tracking-wide text-zinc-500">Reset logowania dwuetapowego</h2>
+          <MfaResetForm />
         </section>
       </main>
     </div>

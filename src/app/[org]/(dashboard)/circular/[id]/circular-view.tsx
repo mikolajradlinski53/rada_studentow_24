@@ -78,7 +78,7 @@ export function CircularView({
   const castBallot = async (choice: BallotChoice) => {
     if (!vote || !myMandate) return false;
     const { error } = await supabase.rpc('cast_ballot', { p_vote_id: vote.id, p_mandate_id: myMandate.id, p_choice: choice });
-    if (error) { alert(error.message.includes('vote_not_open') ? 'Termin głosowania minął.' : 'Nie udało się oddać głosu.'); return false; }
+    if (error) { alert(error.message.includes('vote_not_open') ? 'Termin głosowania minął.' : error.message.includes('mfa_required') ? 'Najpierw potwierdź logowanie kodem z telefonu. Odśwież stronę.' : 'Nie udało się oddać głosu.'); return false; }
     navigator.vibrate?.(40);
     await supabase.rpc('log_audit', { p_action: 'ballot.cast', p_target_type: 'vote', p_target_id: vote.id, p_metadata: { circular: true } });
     void refetch();

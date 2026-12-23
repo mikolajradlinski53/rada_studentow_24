@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { KeyRound } from 'lucide-react';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { getMfaStatus } from '@/lib/mfa';
 import { PasswordForm } from '@/components/auth/password-form';
 
 export const metadata = { title: 'Ustaw hasło · RadaStudentów24' };
@@ -9,6 +10,8 @@ export default async function SetPasswordPage() {
   const supabase = await createServerSupabase();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect('/login');
+  // Supabase changes the password of an account with 2FA only after the code.
+  if ((await getMfaStatus()) === 'verify') redirect('/weryfikacja');
 
   return (
     <div className="pt-safe pb-safe flex min-h-dvh items-center justify-center bg-zinc-950 px-5">
