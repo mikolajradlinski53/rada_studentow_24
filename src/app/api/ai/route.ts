@@ -4,8 +4,8 @@ import { llmConfig } from '@/lib/ai-config';
 
 export const runtime = 'nodejs';
 
-// Content assistant via a SELF-HOSTED LLM (Ollama or any OpenAI-compatible server).
-// One server for all tenants — flat cost, no per-token fees, data stays private.
+// Content assistant: a self-hosted OpenAI-compatible LLM (data stays private) or,
+// with GROQ_API_KEY, Groq - then the text leaves for Groq and the UI says so.
 //   LLM_API_URL   OpenAI-compatible chat endpoint, e.g.
 //                 http://host:11434/v1/chat/completions (Ollama)
 //   LLM_MODEL     model name, e.g. "bielik", "llama3.1", "qwen2.5" (default llama3.1)

@@ -1,8 +1,45 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
+const isDev = process.env.NODE_ENV === 'development';
+const SUPABASE = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+
+/**
+ * Only our own scripts run (the session cookie is readable by JS, so an injected
+ * script could steal it), data goes only to us and Supabase, nobody can frame us.
+ * Next puts the nonce on its scripts itself; that needs dynamic rendering, which
+ * the root layout forces by reading x-nonce.
+ */
+function buildCsp(nonce: string) {
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ''}`,
+    "style-src 'self' 'unsafe-inline'", // style={{…}} attributes
+    "img-src 'self' data: blob: https:", // an org's logo may be any https URL
+    "font-src 'self'",
+    `connect-src 'self' ${SUPABASE} ${SUPABASE.replace(/^http/, 'ws')}${isDev ? ' ws:' : ''}`,
+    'frame-src https://www.youtube.com',
+    "worker-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+
 export async function proxy(request: NextRequest) {
-  let supabaseResponse = NextResponse.next({ request });
+  const nonce = btoa(crypto.randomUUID());
+  const csp = buildCsp(nonce);
+  // Rebuilt after a session refresh, so the page sees the new cookies.
+  const nextResponse = () => {
+    const headers = new Headers(request.headers);
+    headers.set('x-nonce', nonce);
+    headers.set('Content-Security-Policy', csp);
+    const response = NextResponse.next({ request: { headers } });
+    response.headers.set('Content-Security-Policy', csp);
+    return response;
+  };
+  let supabaseResponse = nextResponse();
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -16,7 +53,7 @@ export async function proxy(request: NextRequest) {
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value)
           );
-          supabaseResponse = NextResponse.next({ request });
+          supabaseResponse = nextResponse();
           cookiesToSet.forEach(({ name, value, options }) =>
             supabaseResponse.cookies.set(name, value, options)
           );

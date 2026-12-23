@@ -3,7 +3,7 @@ import { getOrgContext } from '@/lib/org';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { loadProtocolData } from '@/lib/protocol-data';
 import { voteLines } from '@/lib/protocol';
-import { aiEnabled, transcribeEnabled } from '@/lib/ai-config';
+import { aiEnabled, aiProcessor, transcribeEnabled, transcribeProcessor } from '@/lib/ai-config';
 import { ProtocolEditor, type ItemFacts } from './protocol-editor';
 
 export default async function ProtocolPage({ params }: { params: Promise<{ org: string; id: string }> }) {
@@ -50,6 +50,8 @@ export default async function ProtocolPage({ params }: { params: Promise<{ org: 
       generatedAt={protocol?.generated_at ?? null}
       aiEnabled={aiEnabled()}
       transcribeEnabled={transcribeEnabled()}
+      aiProcessor={aiProcessor()}
+      transcribeProcessor={transcribeProcessor()}
       orgId={ctx.org.id}
     />
   );

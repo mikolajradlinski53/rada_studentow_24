@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { clsx } from 'clsx';
 import { ArrowLeft, Eye, EyeOff, Mail } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { syncPush } from '@/lib/push-client';
 
 type Mode = 'password' | 'code';
 
@@ -38,7 +39,7 @@ function Login() {
 
   useEffect(() => { if (codeSent) codeRef.current?.focus(); }, [codeSent]);
 
-  const done = () => { router.replace('/'); router.refresh(); };
+  const done = () => { void syncPush(); router.replace('/'); router.refresh(); };
 
   const signInPassword = async (e: React.FormEvent) => {
     e.preventDefault();

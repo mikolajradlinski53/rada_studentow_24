@@ -30,6 +30,7 @@ Wszystkie uwzględniają superadmina (`is_platform_admin()`) i wymagają
 | `user_can_write_protocol(session_id)` | może prowadzić posiedzenie, jest protokolantem (`secretary`) albo `protocol_by` | posiedzenie |
 | `get_user_role(term_id)` | rola w tej kadencji (do wyświetlania, nie do decyzji o dostępie) | kadencja |
 | `user_is_term_kr(term_id)` | ma aktywny mandat Komisji Rewizyjnej (`auditor`) w tej kadencji; akceptuje porządek obrad (migracja 048) | kadencja |
+| `user_can_read_agenda_item(item_id)` | widzi punkt porządku obrad (zaakceptowany albo prowadzi/jest z KR); pliki materiałów mają tę samą widoczność (migracja 051) | punkt |
 | `user_is_session_auditor(session_id)` | jest w Komisji Skrutacyjnej posiedzenia (`session_scrutineers`, tylko póki posiedzenie trwa), a gdy komisji nie wyznaczono: aktywny członek KR (`auditor`) | posiedzenie |
 
 **Komisja Skrutacyjna (migracja 044)** wyznaczana jest na każde posiedzenie, po
@@ -66,9 +67,13 @@ nie przepuści (albo odwrotnie: baza przepuści, czego UI nie pokazuje).
    głos rozstrzygający przy remisie (`cast_deciding_vote`), a protokolant, KR i admin
    nie głosują. W aplikacji to samo robi `isVotingRole()` z `src/lib/roles.ts`.
 7. **Rejestr zdarzeń bez treści głosu.** `log_audit` zapisuje fakt („oddano głos”),
-   nigdy wybór.
+   nigdy wybór. Nową akcję dopisz w `log_audit` razem z wymaganym uprawnieniem
+   (migracja 051), inaczej wpis się nie zapisze.
 
 ## Jak sprawdzić nową regułę
+
+Stałe testy: `npm run db:test` ([access-rules.sql](../supabase/tests/access-rules.sql)).
+Nową regułę dopisz tam jako kolejny przypadek. Poniżej ten sam wzór w skrócie.
 
 Test na prawdziwej bazie w transakcji, która się wycofuje. Nic nie zostaje.
 

@@ -176,15 +176,27 @@ async function issueOne(
   const fullName = profile?.full_name ?? invite?.full_name ?? null;
 
   if (profile) {
-    // 2) Cross-org guard: no active mandate in any other organization.
-    const { data: elsewhere } = await admin
-      .from('mandates')
-      .select('id, terms!inner(organs!inner(org_id))')
-      .eq('profile_id', profile.id)
-      .eq('is_active', true)
-      .neq('terms.organs.org_id', ctx.org.id)
-      .limit(1);
-    if (elsewhere?.length) return { error: 'Ta osoba ma mandat także w innej organizacji, hasło może zmienić tylko ona sama.' };
+    // 2) The account must matter only in this org: a password lets the admin sign
+    // in AS that person. Refused for platform superadmins, for mandates in another
+    // org and for a guest on another org's committee (as in scrutiny-actions.ts).
+    const [superadmin, mandates, committees] = await Promise.all([
+      admin.from('platform_admins').select('profile_id').eq('profile_id', profile.id).limit(1),
+      admin.from('mandates')
+        .select('id, terms!inner(organs!inner(org_id))')
+        .eq('profile_id', profile.id).eq('is_active', true)
+        .neq('terms.organs.org_id', ctx.org.id).limit(1),
+      admin.from('session_scrutineers')
+        .select('id, sessions!inner(status, organs!inner(org_id))')
+        .eq('profile_id', profile.id).in('sessions.status', ['draft', 'scheduled', 'in_progress'])
+        .neq('sessions.organs.org_id', ctx.org.id).limit(1),
+    ]);
+    // A failed check must not read as "nothing found".
+    if (superadmin.error || mandates.error || committees.error) {
+      return { error: 'Nie udało się sprawdzić uprawnień tej osoby. Spróbuj ponownie.' };
+    }
+    if (superadmin.data.length) return { error: 'To konto administratora platformy, hasło może zmienić tylko ta osoba.' };
+    if (committees.data.length) return { error: 'Ta osoba jest teraz w komisji innej organizacji. Spróbuj po tamtym posiedzeniu.' };
+    if (mandates.data.length) return { error: 'Ta osoba ma mandat także w innej organizacji, hasło może zmienić tylko ona sama.' };
 
     const { data: existing } = await admin.auth.admin.getUserById(profile.id);
     const { error } = await admin.auth.admin.updateUserById(profile.id, {
@@ -209,7 +221,7 @@ async function issueOne(
     p_action: 'member.password_issued',
     p_target_type: 'member',
     p_target_id: profile?.id ?? ctx.mandateId,
-    p_metadata: { email },
+    p_metadata: { email, org_id: ctx.org.id },
   });
 
   return { email, fullName, password };

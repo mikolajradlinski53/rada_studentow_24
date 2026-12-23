@@ -28,5 +28,10 @@ export function whisperConfig() {
   };
 }
 
+/** Outside company the text / recording is sent to; null for a self-hosted server. */
+const processor = (cfg: { url: string } | null) => (cfg && new URL(cfg.url).hostname.endsWith('groq.com') ? 'Groq' : null);
+export const aiProcessor = () => processor(llmConfig());
+export const transcribeProcessor = () => processor(whisperConfig());
+
 export const aiEnabled = () => llmConfig() !== null;
 export const transcribeEnabled = () => whisperConfig() !== null;

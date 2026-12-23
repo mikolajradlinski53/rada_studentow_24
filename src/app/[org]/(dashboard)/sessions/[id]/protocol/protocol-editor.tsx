@@ -23,6 +23,7 @@ export type ItemFacts = { id: string; title: string; notes: string; speakers: st
 
 export function ProtocolEditor({
   org, orgId, sessionId, sessionTitle, sessionLive, canEdit, items, initialBody, initialStatus, generatedAt, aiEnabled, transcribeEnabled,
+  aiProcessor, transcribeProcessor,
 }: {
   orgId: string;
   org: string;
@@ -36,6 +37,9 @@ export function ProtocolEditor({
   generatedAt: string | null;
   aiEnabled: boolean;
   transcribeEnabled: boolean;
+  /** Outside company that gets the data, null when self-hosted. */
+  aiProcessor: string | null;
+  transcribeProcessor: string | null;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -182,6 +186,13 @@ export function ProtocolEditor({
                 <input type="file" accept="audio/*" className="hidden" disabled={transcribing}
                   onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void transcribe(f); }} />
               </label>
+            )}
+            {hasProtocol && (transcribeEnabled || (aiEnabled && aiProcessor)) && (
+              <p className="w-full text-[13px] leading-relaxed text-zinc-500">
+                {transcribeEnabled && 'Wgrywaj tylko nagrania, o których uczestnicy wiedzą. Plik usuwamy po transkrypcji. '}
+                {transcribeEnabled && transcribeProcessor && `Nagranie trafia do zewnętrznej firmy ${transcribeProcessor}. `}
+                {aiEnabled && aiProcessor && `„Ulepsz (AI)” wysyła treść protokołu do zewnętrznej firmy ${aiProcessor}.`}
+              </p>
             )}
           </div>
         )}

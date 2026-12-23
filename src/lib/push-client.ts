@@ -111,6 +111,21 @@ export async function disablePush() {
   await sub.unsubscribe();
 }
 
+/**
+ * Signs out and stops this device's notifications, so a shared phone doesn't keep
+ * getting them. The browser subscription stays: syncPush() restores it at the next
+ * sign-in. Never blocks signing out.
+ */
+export async function signOutDevice() {
+  const supabase = createClient();
+  const forget = async () => {
+    const sub = await currentSubscription();
+    if (sub) await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
+  };
+  await Promise.race([forget().catch(() => {}), new Promise((r) => setTimeout(r, 2000))]);
+  await supabase.auth.signOut();
+}
+
 /** Re-asserts an existing subscription in the DB (e.g. after a login switch). */
 export async function syncPush() {
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;

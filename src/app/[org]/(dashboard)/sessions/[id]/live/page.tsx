@@ -159,6 +159,7 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
       const m = error.message ?? '';
       failed(error, m.includes('vote_not_open') ? 'Głosowanie zostało już zamknięte.'
         : m.includes('duplicate') ? 'Twój głos był już oddany wcześniej.'
+        : m.includes('not_checked_in') ? 'Głosować mogą tylko osoby obecne. Potwierdź obecność albo poproś prowadzącego o wpisanie na listę.'
         : m.includes('not_a_voting_member') ? 'Nie masz prawa głosu w tym głosowaniu.'
         : 'Nie udało się oddać głosu.');
       void refetch();

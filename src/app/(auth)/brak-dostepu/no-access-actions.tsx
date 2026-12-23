@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { RefreshCw } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
+import { signOutDevice } from '@/lib/push-client';
 
 export function NoAccessActions() {
   const router = useRouter();
@@ -20,7 +20,7 @@ export function NoAccessActions() {
         Sprawdź ponownie
       </button>
       <button
-        onClick={async () => { await createClient().auth.signOut(); router.replace('/login'); }}
+        onClick={async () => { await signOutDevice(); router.replace('/login'); }}
         className="press h-12 w-full rounded-xl text-[15px] text-zinc-400 hover:text-zinc-200"
       >
         Zaloguj się innym adresem

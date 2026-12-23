@@ -18,7 +18,7 @@ const STATUS_LABEL: Record<ResolutionStatus, string> = {
 const STATUSES: ResolutionStatus[] = ['draft', 'adopted', 'published'];
 
 export function ResolutionEditor({
-  org, id, signature, sessionTitle, canEdit, signerName, signedAt, initial, aiEnabled = false,
+  org, id, signature, sessionTitle, canEdit, signerName, signedAt, initial, aiEnabled = false, aiProcessor = null,
 }: {
   org: string;
   id: string;
@@ -29,6 +29,8 @@ export function ResolutionEditor({
   signedAt: string | null;
   /** LLM_API_URL is set: the AI buttons would otherwise only ever fail. */
   aiEnabled?: boolean;
+  /** Outside company that gets the text, null when self-hosted. */
+  aiProcessor?: string | null;
   initial: {
     title: string; body: string; legal_basis: string; status: ResolutionStatus;
     title_en: string; body_en: string; legal_basis_en: string;
@@ -186,6 +188,7 @@ export function ResolutionEditor({
               <Languages className="h-4 w-4" /> {ai === 'translate' ? 'AI tłumaczy…' : 'Przetłumacz na EN'}
             </button>
             {aiMsg && <span className="text-[13px] text-zinc-400">{aiMsg}</span>}
+            {aiProcessor && <p className="w-full text-[13px] text-zinc-500">AI wysyła treść uchwały do zewnętrznej firmy {aiProcessor}.</p>}
           </div>}
 
           {/* English version (optional) */}

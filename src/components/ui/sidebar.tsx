@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { clsx } from 'clsx';
 import { BarChart3, CalendarDays, ClipboardCheck, FileText, ShieldCheck, Settings, UserRound, Vote } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { signOutDevice } from '@/lib/push-client';
 import { subscribeTopic } from '@/lib/realtime';
 import { ROLE_LABEL } from '@/lib/roles';
 import type { Role, OrgModule } from '@/types/database';
@@ -206,8 +207,7 @@ function SidebarInner({
   const router = useRouter();
 
   const handleLogout = async () => {
-    const supabase = createClient();
-    await supabase.auth.signOut();
+    await signOutDevice();
     router.push('/login');
   };
 
@@ -301,7 +301,7 @@ export function LogoutButton({ className }: { className?: string }) {
   return (
     <button
       onClick={async () => {
-        await createClient().auth.signOut();
+        await signOutDevice();
         router.push('/login');
       }}
       className={className}
