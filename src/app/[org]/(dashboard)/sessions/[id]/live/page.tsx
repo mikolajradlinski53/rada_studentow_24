@@ -220,9 +220,15 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
     <div className="space-y-6">
       {/* Header: full title on top, actions below (never squeezed side by side on a phone) */}
       <div>
-        <div className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wide text-emerald-400">
-          <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-500" /> Posiedzenie trwa
-        </div>
+        {session.status === 'in_progress' ? (
+          <div className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wide text-emerald-400">
+            <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-500" /> Posiedzenie trwa
+          </div>
+        ) : (
+          <div className="text-[12px] font-semibold uppercase tracking-wide text-zinc-500">
+            {session.status === 'draft' || session.status === 'scheduled' ? 'Przed rozpoczęciem' : 'Posiedzenie zakończone'}
+          </div>
+        )}
         <h1 className="mt-1.5 text-[20px] font-semibold leading-snug tracking-tight text-zinc-50 [overflow-wrap:anywhere]">{session.title}</h1>
         <div className="mt-3 flex flex-wrap gap-2">
           <Link

@@ -216,6 +216,7 @@ test('posiedzenie od zaproszenia do zamknięcia', async ({ browser, baseURL }) =
     await expect(projector.getByText('Remis', { exact: true })).toBeVisible();
     await chair.getByRole('button', { name: 'ZA', exact: true }).click();
     await expect(projector.getByText('Przyjęto', { exact: true })).toBeVisible();
+    await expect(projector.getByText('Remis rozstrzygnął głos przewodniczącego: za')).toBeVisible();
     for (const n of names) await expect(projector.getByText(n)).toHaveCount(0); // nobody's vote is shown
     await shot(projector, '08-rzutnik-wynik-tajny');
   });
@@ -238,6 +239,8 @@ test('posiedzenie od zaproszenia do zamknięcia', async ({ browser, baseURL }) =
   await test.step('Zamknięcie i uchwały', async () => {
     await chair.getByRole('button', { name: 'Zamknij posiedzenie' }).click();
     await expect(chair.getByRole('button', { name: 'Zamknij posiedzenie' })).toBeHidden();
+    await expect(ala.getByText('Posiedzenie zakończone')).toBeVisible();
+    await expect(projector.getByText('Zakończone', { exact: true })).toBeVisible();
     await expect(guest.getByText('Dostęp komisji wygasł')).toBeVisible({ timeout: 40_000 });
     await chair.goto(`/${SLUG}/sessions/${sitting}`);
     await expect(chair.getByText('Protokół w przygotowaniu')).toBeVisible();

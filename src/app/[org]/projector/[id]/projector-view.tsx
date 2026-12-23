@@ -5,7 +5,7 @@ import { clsx } from 'clsx';
 import { Check, Coffee, Maximize, Mic, Minimize, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useLiveSession, castCount, fetchElectionResults } from '@/lib/use-live-session';
-import { resultLabel } from '@/components/session/tally';
+import { choiceLabels, resultLabel } from '@/components/session/tally';
 import { NamedBreakdown, PendingAnnouncement } from '@/components/session/vote-result';
 import { useCountdown } from '@/components/session/break-banner';
 import { SpeakerTimer } from '@/components/session/speaker-timer';
@@ -86,6 +86,7 @@ export function ProjectorView({ sessionId }: { sessionId: string }) {
   }
 
   const cast = castCount(activeVote);
+  const upcoming = session.status === 'draft' || session.status === 'scheduled';
 
   // Open vote: WHO has voted is public live; how they voted appears at close.
   const nameByMandate = new Map(attendance.map((a) => [a.mandate_id, a.mandate?.profile?.full_name ?? '-']));
@@ -115,9 +116,13 @@ export function ProjectorView({ sessionId }: { sessionId: string }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icons/icon-192.png" alt="" className="h-12 w-12 shrink-0 rounded-2xl" />
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-sm font-medium uppercase tracking-[0.2em] text-emerald-400">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" /> Na żywo
-            </div>
+            {session.status === 'in_progress' ? (
+              <div className="flex items-center gap-2 text-sm font-medium uppercase tracking-[0.2em] text-emerald-400">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" /> Na żywo
+              </div>
+            ) : (
+              <div className="text-sm font-medium uppercase tracking-[0.2em] text-zinc-500">{upcoming ? 'Przed rozpoczęciem' : 'Zakończone'}</div>
+            )}
             <h1 className="truncate text-3xl font-semibold tracking-tight">{session.title}</h1>
           </div>
         </div>
@@ -246,6 +251,12 @@ export function ProjectorView({ sessionId }: { sessionId: string }) {
               <Score label="Przeciw" value={lastResult.votes_against} tone="text-red-300" />
               <Score label="Wstrzymało się" value={lastResult.votes_abstain} tone="text-zinc-300" />
             </div>
+            {/* Otherwise "Przyjęto" over 2:2 looks like a mistake. */}
+            {lastResult.deciding_vote && (
+              <p className="mt-10 text-3xl text-amber-200">
+                Remis rozstrzygnął głos przewodniczącego: <span className="font-semibold">{choiceLabels(lastResult.vote_kind)[lastResult.deciding_vote].toLowerCase()}</span>
+              </p>
+            )}
             {lastResult.vote_type === 'open' && (
               <div className="mx-auto mt-12 max-w-5xl text-left">
                 <NamedBreakdown voteId={lastResult.id} size="lg" />

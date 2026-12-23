@@ -3,7 +3,7 @@
 -- >>> Set the bootstrap admin email below before running. <<<
 --
 -- Bootstrap admin (gets an 'admin' invitation -> becomes admin on first login):
---   mikolaj.radlinski.53@gmail.com
+--   admin@example.com
 
 INSERT INTO organizations (id, name, slug, accent_color, enabled_modules) VALUES
   ('11111111-1111-1111-1111-111111111111', 'Samorząd Studentów UEW', 'uew',
@@ -22,5 +22,5 @@ INSERT INTO terms (id, organ_id, label, starts_at, ends_at, is_active) VALUES
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO invitations (term_id, email, role, label) VALUES
-  ('33333333-3333-3333-3333-333333333333', 'mikolaj.radlinski.53@gmail.com', 'admin', 'Administrator instancji')
+  ('33333333-3333-3333-3333-333333333333', 'admin@example.com', 'admin', 'Administrator instancji')
 ON CONFLICT (term_id, email) DO UPDATE SET role = EXCLUDED.role;

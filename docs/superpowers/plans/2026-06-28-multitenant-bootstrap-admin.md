@@ -226,7 +226,7 @@ git commit -m "feat(db): RLS for invitations and admin-managed mandates"
 -- >>> Set the bootstrap admin email below before running. <<<
 
 -- Bootstrap admin (gets an 'admin' invitation -> becomes admin on first login):
---   mikolaj.radlinski.53@gmail.com
+--   admin@example.com
 
 INSERT INTO organizations (id, name, slug, accent_color, enabled_modules) VALUES
   ('11111111-1111-1111-1111-111111111111', 'Samorząd Studentów UEW', 'uew',
@@ -245,7 +245,7 @@ INSERT INTO terms (id, organ_id, label, starts_at, ends_at, is_active) VALUES
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO invitations (term_id, email, role, label) VALUES
-  ('33333333-3333-3333-3333-333333333333', 'mikolaj.radlinski.53@gmail.com', 'admin', 'Administrator instancji')
+  ('33333333-3333-3333-3333-333333333333', 'admin@example.com', 'admin', 'Administrator instancji')
 ON CONFLICT (term_id, email) DO UPDATE SET role = EXCLUDED.role;
 ```
 
@@ -1055,7 +1055,7 @@ Expected: tsc 0, build succeeds, `/[org]/admin` listed in routes.
 
 - [ ] **Step 1: Apply schema to a Supabase project**
 
-In the Supabase SQL editor (or `supabase db reset` with local CLI), run in order: `001_initial_schema.sql`, `002_multitenant_admin.sql`, then `seed.sql` (with the admin email already set to `mikolaj.radlinski.53@gmail.com`).
+In the Supabase SQL editor (or `supabase db reset` with local CLI), run in order: `001_initial_schema.sql`, `002_multitenant_admin.sql`, then `seed.sql` (with the admin email already set to `admin@example.com`).
 
 - [ ] **Step 2: Verify seed + invitation present**
 
@@ -1063,12 +1063,12 @@ In the Supabase SQL editor (or `supabase db reset` with local CLI), run in order
 SELECT slug, enabled_modules FROM organizations WHERE slug = 'uew';
 SELECT email, role, accepted_at FROM invitations;
 ```
-Expected: one `uew` row; one invitation `mikolaj.radlinski.53@gmail.com / admin / NULL`.
+Expected: one `uew` row; one invitation `admin@example.com / admin / NULL`.
 
 - [ ] **Step 3: E2E happy path (browser)**
 
 1. `npm run dev`; open the app → redirected to `/login`.
-2. Log in with `mikolaj.radlinski.53@gmail.com` (magic link).
+2. Log in with `admin@example.com` (magic link).
 3. Land on `/uew/sessions`. Confirm sidebar shows "Administracja".
 4. Open `/uew/admin`; verify your own member row (role Administrator) and no pending.
 5. Add a member: another email + role "Radny" → appears under "Oczekujący".
