@@ -20,6 +20,8 @@ test('kto został wybrany: remisy i próg', () => {
   expect(check({ A: 4, B: 2, C: 1 }, 1, 7, 'absolute')).toEqual({ elected: 'A', left: 0, next: '' });
   expect(check({ A: 4, B: 3, C: 2, D: 2, E: 1 }, 2, 7, 'absolute')).toEqual({ elected: 'A', left: 1, next: 'BCD' });
   expect(electionNote(electionOutcome(rows({ A: 2, B: 2 }), 1, 4), 'plurality')).toBe('Remis o ostatnie miejsce: A, B.');
+  const invalid = electionOutcome(rows({ A: 1, B: 0 }), 1, 1, 'plurality', false);
+  expect([invalid.electedIds.size, invalid.left, names(invalid.next)]).toEqual([0, 1, 'AB']);
 });
 
 test('wybory z drugą turą, oglądane na transmisji', async ({ browser, baseURL }) => {
@@ -83,6 +85,30 @@ test('wybory z drugą turą, oglądane na transmisji', async ({ browser, baseURL
     await expect(viewer.getByLabel('wybrany/a')).toBeVisible();
     for (const c of council.councillors) await expect(viewer.getByText(c.name)).toHaveCount(0);
     await viewer.screenshot({ path: test.info().outputPath('03-transmisja.png'), fullPage: true });
+  });
+
+  await test.step('Bez kworum wybory są nieważne i można je powtórzyć', async () => {
+    await db.from('agenda_items').insert({ session_id: id, position: 2, title: 'Delegat do Komisji', item_type: 'election' });
+    const gone = council.councillors.slice(1).map((c) => c.mandateId);
+    await db.from('attendance').update({ status: 'left_early' }).eq('session_id', id).in('mandate_id', gone);
+    await chair.reload();
+    await chair.getByRole('button', { name: 'Otwórz wybory' }).last().click();
+    await chair.getByLabel('Kandydaci').fill('Ewa\nOla');
+    await chair.getByRole('button', { name: 'Otwórz głosowanie' }).click();
+    await phones[0].getByRole('button', { name: 'Ewa', exact: true }).click();
+    await phones[0].getByRole('button', { name: 'Oddaj głos' }).click();
+    await expect(phones[0].getByText('Głos oddany (tajnie)')).toBeVisible();
+    await chair.getByRole('button', { name: 'Zakończ wybory' }).click();
+    const note = 'Brak kworum: wybory są nieważne, nikt nie został wybrany.';
+    await expect(chair.getByText(note).first()).toBeVisible();
+    await expect(viewer.getByText(note)).toBeVisible();
+    await expect(chair.getByText('Ewa · wybrany/a')).toHaveCount(0);
+    await chair.getByRole('button', { name: 'Powtórz wybory' }).click();
+    await expect(chair.getByLabel('Kandydaci')).toHaveValue('Ewa\nOla');
+    await chair.screenshot({ path: test.info().outputPath('04-bez-kworum.png'), fullPage: true });
+    await db.from('attendance').update({ status: 'present' }).eq('session_id', id).in('mandate_id', gone);
+    await chair.reload();
+    await phones[1].reload();
   });
 
   await test.step('Mówca i koniec posiedzenia na transmisji', async () => {

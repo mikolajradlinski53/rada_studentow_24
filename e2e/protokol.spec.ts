@@ -89,6 +89,20 @@ test('protokół z danych posiedzenia', async ({ browser, baseURL }) => {
     expect(body).not.toContain('wybrany/a');
   });
 
+  await test.step('Szkicu i recenzji radny nie widzi', async () => {
+    const hidden = async () => {
+      await phone.reload();
+      await expect(phone.getByText('Protokołu jeszcze nie ma')).toBeVisible();
+      await expect(phone.getByRole('heading', { name: 'Grudniowe' })).toHaveCount(0);
+    };
+    await hidden();
+    await chair.getByRole('radio', { name: 'W recenzji' }).click();
+    await expect(chair.getByText('Rada jeszcze go nie widzi.', { exact: false })).toBeVisible();
+    await chair.getByRole('button', { name: 'Zapisz protokół' }).click();
+    await expect(chair.getByRole('button', { name: 'Zapisano' })).toBeVisible();
+    await hidden();
+  });
+
   await test.step('Poprawka zapisuje się, a złożenie od nowa zachowuje notatkę', async () => {
     await text.fill(`${await text.inputValue()}\n\nDopisek protokolanta.`);
     await chair.getByRole('radio', { name: 'Opublikowany' }).click();

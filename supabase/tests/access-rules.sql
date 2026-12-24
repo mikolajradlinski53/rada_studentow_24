@@ -10,7 +10,7 @@ create or replace function mfa_enforced() returns boolean language sql immutable
 do $$
 declare
   v_term uuid; v_organ uuid; v_org uuid; v_old uuid; p uuid[]; m uuid[]; oldm uuid;
-  s uuid[] := '{}'; v uuid[] := '{}'; x uuid; y uuid; cand uuid; pend uuid; appr uuid; f1 uuid; f2 uuid; sa uuid; trial uuid; tk uuid; oldt uuid; st uuid; slg text; pt uuid; pc uuid; i int;
+  s uuid[] := '{}'; v uuid[] := '{}'; x uuid; y uuid; cand uuid; pend uuid; appr uuid; f1 uuid; f2 uuid; sa uuid; trial uuid; tk uuid; oldt uuid; st uuid; slg text; pt uuid; pc uuid; stq uuid; vq uuid; i int;
 begin
   select t.id, t.organ_id, o.org_id into v_term, v_organ, v_org
   from terms t join organs o on o.id = t.organ_id where t.is_active limit 1;
@@ -269,6 +269,40 @@ begin
   (186, 'petitions: no support afterwards', 'petition_not_open', p[1], 'aal1', format('select support_petition(%L,gen_random_uuid())', pt)),
   (187, 'petitions: old contacts are gone', 'ok', p[9], 'aal1', format('select 1 from petitions where id=%L and contact is null', pc)),
   (188, 'petitions: only the cron clears contacts', 'permission denied', p[9], 'aal1', 'select forget_petition_contacts()');
+
+  -- 062. Sitting 3 has nowhere near a quorum; stq is a small one that has it. Both are chaired by person 6.
+  update sessions set chaired_by = p[6] where id = s[3];
+  insert into sessions (organ_id, term_id, title, scheduled_at, status, attendance_mode, chaired_by, trial_seats)
+  values (v_organ, v_term, 'quorum', now(), 'in_progress', 'chair', p[6], 3) returning id into stq;
+  insert into attendance (session_id, mandate_id, status) values (stq, m[1], 'present'), (stq, m[5], 'late');
+  insert into votes (session_id, title, status, vote_type, vote_kind) values (stq, 'probe', 'open', 'secret', 'election') returning id into vq;
+  insert into cases (n, step, expected, uid, aal, q) values
+  (189, 'election quorum: chair ends it without one', 'ok', p[6], 'aal1', format('select tally_vote(%L)', v[3])),
+  (190, 'election quorum: hidden from the chair until announced', 'ok', p[6], 'aal1', format('select 1 from votes where id=%L and status=''closed'' and result is null and results_announced_at is null', v[3])),
+  (191, 'election quorum: chair announces', 'not_authorized', p[6], 'aal1', format('select announce_vote_results(%L)', v[3])),
+  (192, 'election quorum: KR announces', 'ok', p[7], 'aal2', format('select announce_vote_results(%L)', v[3])),
+  (193, 'election quorum: no quorum, so not valid', 'ok', p[1], 'aal1', format('select 1 from votes where id=%L and result=''no_quorum'' and results_announced_at is not null', v[3])),
+  (194, 'election quorum: chair ends one that has it', 'ok', p[6], 'aal1', format('select tally_vote(%L)', vq)),
+  (195, 'election quorum: KR announces it', 'ok', p[7], 'aal2', format('select announce_vote_results(%L)', vq)),
+  (196, 'election quorum: valid, no result code', 'ok', p[1], 'aal1', format('select 1 from votes where id=%L and result is null and total_eligible=2 and results_announced_at is not null', vq)),
+  (197, 'protocol: councillor, draft', 'rows=0', p[1], 'aal1', format('select 1 from protocols where session_id=%L', st)),
+  (198, 'protocol: KR, draft', 'rows=0', p[7], 'aal2', format('select 1 from protocols where session_id=%L', st)),
+  (199, 'protocol: chair, draft', 'ok', p[9], 'aal1', format('select 1 from protocols where session_id=%L', st)),
+  (200, 'protocol: chair sends it for review', 'ok', p[9], 'aal1', format('update protocols set status=''review'' where session_id=%L', st)),
+  (201, 'protocol: councillor, in review', 'rows=0', p[1], 'aal1', format('select 1 from protocols where session_id=%L', st)),
+  (202, 'protocol: chair approves', 'ok', p[9], 'aal1', format('update protocols set status=''approved'' where session_id=%L', st)),
+  (203, 'protocol: councillor, approved', 'ok', p[1], 'aal1', format('select 1 from protocols where session_id=%L', st)),
+  (204, 'protocol: inactive mandate, approved', 'rows=0', p[4], 'aal1', format('select 1 from protocols where session_id=%L', st)),
+  (205, 'notes: councillor writes', 'not_authorized', p[1], 'aal1', format('select set_item_notes(%L,''x'')', appr)),
+  (206, 'notes: chair of the sitting writes', 'ok', p[6], 'aal1', format('select set_item_notes(%L,''probe note'')', appr)),
+  (207, 'notes: chair reads', 'ok', p[6], 'aal1', format('select 1 from protocol_notes where agenda_item_id=%L and body=''probe note''', appr)),
+  (208, 'notes: councillor reads', 'rows=0', p[1], 'aal1', format('select 1 from protocol_notes where agenda_item_id=%L', appr)),
+  (209, 'notes: not in the live state', 'ok', p[1], 'aal1', format('select 1 where live_state(%L)::text !~ ''probe note''', s[1])),
+  (210, 'notes: direct write', 'permission denied', p[6], 'aal1', format('update protocol_notes set body=''y'' where agenda_item_id=%L', appr)),
+  (211, 'circular: councillor creates', 'not_authorized', p[1], 'aal1', format('select create_circular_vote(%L,''probe circular'','''',false,now()+interval ''1 day'')', slg)),
+  (212, 'circular: deadline too soon', 'deadline_too_soon', p[9], 'aal1', format('select create_circular_vote(%L,''probe circular'','''',false,now())', slg)),
+  (213, 'circular: chair creates', 'ok', p[9], 'aal1', format('select create_circular_vote(%L,''probe circular'',''text'',true,now()+interval ''1 day'')', slg)),
+  (214, 'circular: complete, and nothing left of the refused ones', 'ok', p[1], 'aal1', 'select 1 from sessions x join agenda_items a on a.session_id=x.id join votes w on w.agenda_item_id=a.id where x.title=''probe circular'' and w.status=''open'' and w.vote_type=''secret''');
 end $$;
 
 set local role authenticated;
@@ -293,7 +327,7 @@ select 50, 'audit: exactly the two honest entries, no choice', 'ballot.cast {"vo
        g = 'ballot.cast {"vote_type": "open"}, vote.closed {}'
 from (select coalesce(string_agg(a.action || ' ' || a.metadata, ', ' order by a.action), '-') g
       from audit_log a join votes v on v.id = a.target_id join sessions s on s.id = v.session_id
-      where s.title = 'probe' and a.created_at = now()) q;
+      where s.title = 'probe' and a.created_at = now() and a.action <> 'vote.announced') q; -- that one: cases 192, 195
 
 insert into probe_out
 select 95, 'audit: the deleted trial leaves one entry', '1', count(*)::text, count(*) = 1

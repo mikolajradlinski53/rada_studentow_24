@@ -17,7 +17,7 @@ type Result = NonNullable<Vote['result']>;
 type PendingVote = {
   id: string; title: string; question: string | null; vote_kind: Vote['vote_kind']; vote_type: Vote['vote_type'];
   cast: number; seats: number; election_rule?: ElectionRule;
-  result: { votes_for: number; votes_against: number; votes_abstain: number; total_eligible: number; result: Result } | null;
+  result: { votes_for: number; votes_against: number; votes_abstain: number; total_eligible: number; result: Result | null } | null;
   candidates: { id: string; name: string; votes: number }[] | null;
 };
 type AnnouncedVote = {
@@ -141,7 +141,7 @@ export function ScrutinyPanel({ sessionId, email }: { sessionId: string; email: 
 
       {pending.map((v) => {
         const labels = choiceLabels(v.vote_kind);
-        const outcome = electionOutcome(v.candidates ?? [], v.seats, v.cast, v.election_rule);
+        const outcome = electionOutcome(v.candidates ?? [], v.seats, v.cast, v.election_rule, v.result?.result !== 'no_quorum');
         const { electedIds } = outcome;
         return (
           <div key={v.id} className="rounded-2xl border border-amber-700/70 bg-amber-950/20 p-4 sm:p-5">
@@ -164,7 +164,7 @@ export function ScrutinyPanel({ sessionId, email }: { sessionId: string; email: 
                 ))}
                 {outcome.left > 0 && <p className="pt-1 text-[13px] text-zinc-400">{electionNote(outcome, v.election_rule)}</p>}
               </div>
-            ) : v.result ? (
+            ) : v.result?.result ? (
               <div className="mt-3 rounded-xl bg-zinc-900/70 p-3.5 ring-1 ring-zinc-800">
                 <div className="grid grid-cols-3 gap-2 text-center">
                   {([['for', v.result.votes_for, 'text-emerald-300'], ['against', v.result.votes_against, 'text-red-300'], ['abstain', v.result.votes_abstain, 'text-zinc-300']] as const).map(([k, n, tone]) => (
@@ -207,7 +207,7 @@ export function ScrutinyPanel({ sessionId, email }: { sessionId: string; email: 
               <div key={v.id} className={clsx('flex items-center justify-between gap-3 px-4 py-3', i > 0 && 'border-t border-zinc-800/80')}>
                 <div className="min-w-0 truncate text-[14px] text-zinc-300">{strip(v.title)}</div>
                 {v.vote_kind === 'election' ? (
-                  <span className="shrink-0 text-[12px] text-zinc-500">wybory · {v.cast} gł.</span>
+                  <span className="shrink-0 text-[12px] text-zinc-500">wybory · {v.cast} gł.{v.result === 'no_quorum' ? ' · brak kworum' : ''}</span>
                 ) : (
                   <div className="flex shrink-0 items-center gap-2">
                     <span className="text-[12px] tabular-nums text-zinc-500">{v.votes_for}-{v.votes_against}-{v.votes_abstain}</span>

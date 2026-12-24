@@ -149,7 +149,6 @@ export interface AgendaItem {
   vote_question?: string | null;
   description: string | null;
   status: AgendaItemStatus;
-  discussion_notes: string | null;
   /** Komisja Rewizyjna approval (migration 048): councillors see approved items only. */
   approval_status: AgendaApprovalStatus;
   approval_note: string | null;

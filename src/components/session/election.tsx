@@ -11,10 +11,10 @@ import type { AgendaItem, Vote, VoteCandidate, Mandate, ElectionResult, BallotCh
 
 const now = () => new Date().toISOString();
 
-/** Chair: open an election on an agenda item (candidates, seats, rule); `again` = another round, filled in from the last one. */
+/** Chair: open an election on an agenda item (candidates, seats, rule); `again` = another round (or a repeat after no quorum), filled in from the last one. */
 export function ElectionOpener({ sessionId, item, onOpened, again }: {
   sessionId: string; item: AgendaItem; onOpened?: () => void;
-  again?: { round: number; names: string[]; seats: number; rule: ElectionRule };
+  again?: { round: number; repeat: boolean; names: string[]; seats: number; rule: ElectionRule };
 }) {
   const supabase = createClient();
   const [open, setOpen] = useState(false);
@@ -30,7 +30,7 @@ export function ElectionOpener({ sessionId, item, onOpened, again }: {
     const { data: vote, error: ve } = await supabase.from('votes').insert({
       session_id: sessionId,
       agenda_item_id: item.id,
-      title: `Wybory: ${item.title}${again ? ` (${again.round}. tura)` : ''}`,
+      title: `Wybory: ${item.title}${again ? (again.repeat ? ' (powtórzone)' : ` (${again.round}. tura)`) : ''}`,
       vote_type: 'secret',
       vote_kind: 'election',
       seats,
@@ -56,7 +56,7 @@ export function ElectionOpener({ sessionId, item, onOpened, again }: {
     return (
       <button onClick={() => setOpen(true)}
         className="press h-9 rounded-xl px-3 text-[13px] font-medium bg-amber-600 text-white hover:bg-amber-500 transition-colors">
-        {again ? `${again.round}. tura` : 'Otwórz wybory'}
+        {again ? (again.repeat ? 'Powtórz wybory' : `${again.round}. tura`) : 'Otwórz wybory'}
       </button>
     );
   }
@@ -209,7 +209,7 @@ export function ElectionResultRow({ vote, runoff }: {
       {runoff && outcome && outcome.left > 0 && (
         <div className="pt-1.5">
           <ElectionOpener sessionId={runoff.sessionId} item={runoff.item}
-            again={{ round: runoff.round, names: outcome.next.map((r) => r.name), seats: outcome.left, rule: vote.election_rule ?? 'plurality' }} />
+            again={{ round: runoff.round, repeat: !outcome.quorum, names: outcome.next.map((r) => r.name), seats: outcome.left, rule: vote.election_rule ?? 'plurality' }} />
         </div>
       )}
     </div>

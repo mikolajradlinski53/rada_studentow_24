@@ -205,7 +205,7 @@ export function ProtocolEditor({
             <p className="mx-auto mt-1 max-w-md text-[13px] text-zinc-500">
               {canEdit
                 ? 'Złóż go z danych: obecność, kworum, kto zabierał głos, Twoje notatki, wyniki głosowań, wnioski formalne i podjęte uchwały uzupełnią się same.'
-                : 'Pojawi się tutaj, gdy protokolant go przygotuje.'}
+                : 'Pojawi się tutaj, gdy będzie gotowy.'}
             </p>
           </div>
         ) : canEdit && mode === 'edit' ? (
@@ -230,6 +230,9 @@ export function ProtocolEditor({
                 </button>
               ))}
             </div>
+            <p className="px-1 text-[13px] text-zinc-500">
+              {status === 'draft' || status === 'review' ? 'Rada jeszcze go nie widzi. Pokaże się jej ze statusem „Zatwierdzony” albo „Opublikowany”.' : 'Po zapisaniu zobaczy go cała rada.'}
+            </p>
             <button disabled={isPending} onClick={save}
               className="press flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 text-[15px] font-semibold text-white hover:bg-indigo-500 disabled:opacity-50">
               {saved ? <><Check className="h-4 w-4" /> Zapisano</> : isPending ? 'Zapisywanie…' : 'Zapisz protokół'}
@@ -241,7 +244,7 @@ export function ProtocolEditor({
   );
 }
 
-/** Notes for one agenda item, saved on blur through set_item_notes (migration 045). */
+/** Notes for one agenda item, saved on blur through set_item_notes (migration 062). */
 function ItemNotes({ idx, item }: { idx: number; item: ItemFacts }) {
   const [notes, setNotes] = useState(item.notes);
   const [savedNotes, setSavedNotes] = useState(item.notes);

@@ -14,7 +14,7 @@ export const voteTitle = (t: string) => t.replace(/^(Głosowanie|Opinia|Wybory|W
 
 export function PublicResult({ r }: { r: PublicVoteResult }) {
   if (r.candidates) {
-    const outcome = electionOutcome(r.candidates, r.seats, r.cast, r.election_rule);
+    const outcome = electionOutcome(r.candidates, r.seats, r.cast, r.election_rule, r.result !== 'no_quorum');
     return (
       <div className="mt-3 space-y-1.5">
         {outcome.ranked.map((c) => (

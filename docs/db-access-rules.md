@@ -77,7 +77,12 @@ nie przepuści (albo odwrotnie: baza przepuści, czego UI nie pokazuje).
    i KR włącza `mfa_enforced()`. Kod zapasowy (migracja 058) nie omija tej zasady:
    usuwa zgubiony telefon, a role z obowiązkiem muszą od razu podłączyć nowy.
 
-9. **Co widać bez logowania.** Transmisję zasila wyłącznie `broadcast_state()`
+9. **Protokół widać, gdy jest gotowy (migracja 062).** Radny czyta `protocols` dopiero
+   ze statusem `approved` albo `published`; szkic i recenzję widzi tylko ten, kto
+   przechodzi `user_can_write_protocol`. Notatki protokolanta leżą w `protocol_notes`, nie
+   w `agenda_items`, bo wiersze porządku obrad trafiają na telefon każdego radnego.
+
+10. **Co widać bez logowania.** Transmisję zasila wyłącznie `broadcast_state()`
    (migracja 057): bieżący punkt, mówca i wynik już ogłoszony, tylko dla posiedzeń
    z linkiem do transmisji. Stronę rady zasilają `public_portal()` i
    `public_sitting()` (migracja 059), tylko w częściach włączonych przez admina

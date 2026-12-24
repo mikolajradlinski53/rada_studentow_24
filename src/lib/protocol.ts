@@ -24,7 +24,7 @@ export interface ProtocolItem {
   position: number;
   title: string;
   itemType: string;
-  /** The protokolant's notes on the discussion (agenda_items.discussion_notes). */
+  /** The protokolant's notes on the discussion (protocol_notes). */
   notes: string | null;
   /** Who was given the floor while this item was current (from the speaker queue). */
   speakers: string[];
@@ -86,7 +86,7 @@ export function voteLines(v: ProtocolVote, heading?: string): string[] {
 /**
  * The protocol (Markdown) from the sitting's hard data - attendance, quorum,
  * per agenda item: who spoke, the protokolant's notes, votes and adopted
- * resolutions; formal motions; closing. Notes live on the agenda items, so
+ * resolutions; formal motions; closing. Notes are kept per agenda item, so
  * composing the protocol again never loses them.
  */
 export function buildProtocolMarkdown(d: ProtocolData): string {

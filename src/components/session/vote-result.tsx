@@ -137,7 +137,7 @@ export function NamedBreakdownToggle({ voteId, opinion = false }: { voteId: stri
   );
 }
 
-type Pending = { votes_for: number; votes_against: number; votes_abstain: number; total_eligible: number; result: NonNullable<Vote['result']> };
+type Pending = { votes_for: number; votes_against: number; votes_abstain: number; total_eligible: number; result: Vote['result'] };
 
 /**
  * A vote the chair ended but the Komisja Skrutacyjna hasn't announced yet
@@ -155,11 +155,12 @@ export function PendingAnnouncement({ vote, isAuditor, size = 'sm' }: { vote: Vo
     if (!isAuditor) return;
     let live = true;
     const supabase = createClient();
-    (election
-      ? fetchElectionResults(supabase, vote).then((rows) => ({ row: null, election: rows }))
-      : supabase.from('vote_pending_results').select('*').eq('vote_id', vote.id).maybeSingle()
-          .then(({ data }) => ({ row: (data as Pending | null) ?? null, election: [] as ElectionResult[] }))
-    ).then((r) => { if (live) setPending({ voteId: vote.id, ...r }); });
+    void (async () => {
+      const { data } = await supabase.from('vote_pending_results').select('*').eq('vote_id', vote.id).maybeSingle();
+      const row = (data as Pending | null) ?? null;
+      const rows = election ? await fetchElectionResults(supabase, { ...vote, result: row?.result ?? null }) : [];
+      if (live) setPending({ voteId: vote.id, row, election: rows });
+    })();
     return () => { live = false; };
   }, [isAuditor, election, vote]);
 
@@ -207,9 +208,9 @@ export function PendingAnnouncement({ vote, isAuditor, size = 'sm' }: { vote: Vo
                   <span className="tabular-nums text-zinc-400">{r.count}</span>
                 </div>
               ))}
-              {pending?.voteId === vote.id && <p className="text-[13px] text-zinc-400">{electionNote(outcomeOf(vote, pending.election), vote.election_rule)}</p>}
+              {pending?.voteId === vote.id && <p className="text-[13px] text-zinc-400">{electionNote(outcomeOf({ ...vote, result: pending.row?.result ?? null }, pending.election), vote.election_rule)}</p>}
             </div>
-          ) : row ? (
+          ) : row?.result ? (
             <div className="rounded-xl bg-zinc-900/60 p-3 ring-1 ring-zinc-800 text-[14px] tabular-nums text-zinc-200">
               {labels.for.toLowerCase()} {row.votes_for} · {labels.against.toLowerCase()} {row.votes_against} · wstrzymało się {row.votes_abstain}
               <span className={clsx('ml-2 rounded-full px-2 py-0.5 text-xs font-medium', RESULT_TONE[row.result])}>{resultLabel({ result: row.result, vote_kind: vote.vote_kind })}</span>

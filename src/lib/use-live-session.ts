@@ -43,7 +43,7 @@ export interface LiveSessionData {
 }
 
 export const outcomeOf = (vote: Vote, rows: Pick<ElectionResult, 'candidate' | 'count'>[]) => electionOutcome(
-  rows.map((r) => ({ id: r.candidate.id, name: r.candidate.name, votes: r.count })), vote.seats, vote.secret_cast_count, vote.election_rule);
+  rows.map((r) => ({ id: r.candidate.id, name: r.candidate.name, votes: r.count })), vote.seats, vote.secret_cast_count, vote.election_rule, vote.result !== 'no_quorum');
 
 /**
  * Per-candidate results of a CLOSED election (who won: lib/election).

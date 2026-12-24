@@ -39,36 +39,17 @@ export default function NewCircularVotePage() {
     if (!(deadline.getTime() > Date.now() + 10 * 60_000)) { setError('Termin musi być co najmniej 10 minut od teraz.'); return; }
     setBusy(true); setError(null);
     const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    const { data: term } = await supabase
-      .from('terms').select('id, organ_id, organs!inner(organizations!inner(slug))')
-      .eq('organs.organizations.slug', org).eq('is_active', true).limit(1).maybeSingle();
-    if (!term || !user) { setBusy(false); setError('Brak aktywnej kadencji.'); return; }
-
-    const now = new Date().toISOString();
-    const { data: session, error: e1 } = await supabase.from('sessions').insert({
-      organ_id: term.organ_id, term_id: term.id, kind: 'circular', title: title.trim(),
-      session_type: 'extraordinary', mode: 'remote', attendance_mode: 'self',
-      scheduled_at: now, opened_at: now, status: 'in_progress', chaired_by: user.id, created_by: user.id,
-    }).select('id').single();
-    if (e1 || !session) { setBusy(false); setError(e1?.message ?? 'Nie udało się utworzyć głosowania.'); return; }
-
-    const { data: item } = await supabase.from('agenda_items').insert({
-      session_id: session.id, position: 1, title: title.trim(), item_type: 'resolution',
-      description: body.trim() || null, status: 'in_progress',
-    }).select('id').single();
-    const { data: vote, error: e3 } = await supabase.from('votes').insert({
-      session_id: session.id, agenda_item_id: item?.id ?? null, title: `Głosowanie: ${title.trim()}`,
-      vote_type: secret ? 'secret' : 'open', vote_kind: 'motion', status: 'open', opened_at: now,
-      closes_at: deadline.toISOString(),
-    }).select('id').single();
-    if (e3 || !vote) {
-      await supabase.from('sessions').delete().eq('id', session.id);
-      setBusy(false); setError(e3?.message ?? 'Nie udało się otworzyć głosowania.'); return;
+    const { data, error: failure } = await supabase.rpc('create_circular_vote', {
+      p_slug: org, p_title: title, p_body: body, p_secret: secret, p_closes_at: deadline.toISOString(),
+    });
+    const made = data as { session: string; vote: string } | null;
+    if (failure || !made) {
+      setBusy(false);
+      setError(failure?.message.includes('not_authorized') ? 'Brak aktywnej kadencji albo uprawnień do jej prowadzenia.' : 'Nie udało się utworzyć głosowania. Spróbuj ponownie.');
+      return;
     }
-    await supabase.rpc('log_audit', { p_action: 'vote.opened', p_target_type: 'vote', p_target_id: vote.id, p_metadata: { circular: true, vote_type: secret ? 'secret' : 'open' } });
-    broadcastPush('vote_opened', vote.id);
-    router.push(`/${org}/circular/${session.id}`);
+    broadcastPush('vote_opened', made.vote);
+    router.push(`/${org}/circular/${made.session}`);
   };
 
   return (
