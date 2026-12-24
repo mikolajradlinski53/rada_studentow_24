@@ -74,6 +74,7 @@ test('posiedzenie próbne w jeden klik', async ({ browser, baseURL }) => {
     await expect(phones[0].getByRole('heading', { name: 'Próba: Trening' })).toBeVisible();
     await expect(phones[0].getByRole('button', { name: 'Usuń próbę' })).toHaveCount(0);
     await chair.goto(`/${SLUG}/sessions/${id}`);
+    await expect(chair.getByRole('button', { name: 'Usuń próbę' })).toBeVisible();
     await expect(chair.getByRole('heading', { name: 'Uchwały', exact: true })).toHaveCount(0);
     await chair.screenshot({ path: test.info().outputPath('03-po-probie.png'), fullPage: true });
     await chair.getByRole('button', { name: 'Usuń próbę' }).click();
