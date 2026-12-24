@@ -2,7 +2,7 @@ import { createServerSupabase } from '@/lib/supabase/server';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { clsx } from 'clsx';
-import { BarChart3, CalendarPlus, ChevronRight, ListChecks, MapPin, Plus, Vote } from 'lucide-react';
+import { BarChart3, CalendarPlus, ChevronRight, ListChecks, Megaphone, MapPin, Plus, Vote } from 'lucide-react';
 import { getOrgContext } from '@/lib/org';
 import { plDay, plLong, plMonthShort, plRelativeDay, plTime, plWeekdayShort } from '@/lib/dates';
 import type { Session, SessionStatus } from '@/types/database';
@@ -75,7 +75,7 @@ export default async function SessionsPage({ params }: { params: Promise<{ org: 
       </div>
 
       {/* Phone: secondary sections as labelled shortcuts (the tab bar holds max 5). */}
-      <div className="-mt-2 mb-5 flex gap-2 md:hidden">
+      <div className="-mt-2 mb-5 flex flex-wrap gap-2 md:hidden">
         {(ctx.role === 'admin' || ctx.role === 'auditor') && ( // the others have it in the tab bar
           <Link href={`/${org}/tasks`}
             className="press inline-flex h-9 items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/60 px-3.5 text-[13px] font-medium text-zinc-200">
@@ -90,6 +90,12 @@ export default async function SessionsPage({ params }: { params: Promise<{ org: 
           className="press inline-flex h-9 items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/60 px-3.5 text-[13px] font-medium text-zinc-200">
           <BarChart3 className="h-3.5 w-3.5 text-indigo-300" /> Frekwencja
         </Link>
+        {ctx.org.portal_sections.includes('petitions') && (ctx.role === 'admin' || ctx.role === 'chair') && (
+          <Link href={`/${org}/petitions`}
+            className="press inline-flex h-9 items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/60 px-3.5 text-[13px] font-medium text-zinc-200">
+            <Megaphone className="h-3.5 w-3.5 text-indigo-300" /> Petycje
+          </Link>
+        )}
       </div>
 
       <div className="mb-5 empty:hidden"><NotificationNudge /></div>

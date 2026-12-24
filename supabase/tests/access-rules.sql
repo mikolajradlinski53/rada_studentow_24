@@ -10,7 +10,7 @@ create or replace function mfa_enforced() returns boolean language sql immutable
 do $$
 declare
   v_term uuid; v_organ uuid; v_org uuid; v_old uuid; p uuid[]; m uuid[]; oldm uuid;
-  s uuid[] := '{}'; v uuid[] := '{}'; x uuid; y uuid; cand uuid; pend uuid; appr uuid; f1 uuid; f2 uuid; sa uuid; trial uuid; tk uuid; oldt uuid; st uuid; slg text; i int;
+  s uuid[] := '{}'; v uuid[] := '{}'; x uuid; y uuid; cand uuid; pend uuid; appr uuid; f1 uuid; f2 uuid; sa uuid; trial uuid; tk uuid; oldt uuid; st uuid; slg text; pt uuid; pc uuid; i int;
 begin
   select t.id, t.organ_id, o.org_id into v_term, v_organ, v_org
   from terms t join organs o on o.id = t.organ_id where t.is_active limit 1;
@@ -236,6 +236,39 @@ begin
   (159, 'search: common words alone do not bring in the rest', 'rows=0', p[1], format('select 1 from find_resolutions(%L,''przyjęcia regulaminu akwarium'') where signature like ''probe/%%''', slg)),
   (160, 'search: inactive mandate sees published only', 'ok', p[4], format('select 1 from (select string_agg(signature,'','') x from find_resolutions(%L,''żółwionalia'')) q where x = ''probe/9002''', slg)),
   (161, 'search: member on the public page sees published only', 'ok', p[1], format('select 1 from (select string_agg(signature,'','') x from find_resolutions(%L,''żółwionalia'',10,true)) q where x = ''probe/9002''', slg));
+
+  -- Petitions: person 1 is any student, person 9 the chair (role set above).
+  insert into petitions (org_id, title, body, contact) values (v_org, 'probe petition', 'probe petition body text', 'probe contact') returning id into pt;
+  insert into petitions (org_id, title, body, contact, status, closed_at) values (v_org, 'probe closed', 'probe petition body text', 'old contact', 'rejected', now() - interval '31 days') returning id into pc;
+  perform forget_petition_contacts();
+  insert into cases (n, step, expected, uid, aal, q) values
+  (162, 'petitions: off, nobody submits', 'petitions_off', p[1], 'aal1', format('select submit_petition(%L,''probe sent'',''twenty characters or more'')', slg)),
+  (163, 'petitions: off, nothing public', 'rows=0', p[1], 'aal1', format('select 1 where public_petitions(%L) is not null', slg)),
+  (164, 'petitions: turned on', 'ok', sa, 'aal2', format('update organizations set portal_sections=''{petitions}'' where id=%L', v_org)),
+  (165, 'petitions: a student submits', 'ok', p[1], 'aal1', format('select submit_petition(%L,''probe sent'',''twenty characters or more'')', slg)),
+  (166, 'petitions: waiting ones are not public', 'ok', p[1], 'aal1', format('select 1 where public_petitions(%L)::text not like ''%%probe%%''', slg)),
+  (167, 'petitions: nobody supports a waiting one', 'petition_not_open', p[1], 'aal1', format('select support_petition(%L,gen_random_uuid())', pt)),
+  (168, 'petitions: councillor reads the queue', 'rows=0', p[1], 'aal1', format('select 1 from petitions where id=%L', pt)),
+  (169, 'petitions: inactive mandate reads the queue', 'rows=0', p[4], 'aal1', format('select 1 from petitions where id=%L', pt)),
+  (170, 'petitions: councillor publishes', 'not_authorized', p[1], 'aal1', format('select decide_petition(%L,''published'')', pt)),
+  (171, 'petitions: chair reads', 'ok', p[9], 'aal1', format('select 1 from petitions where id=%L and contact=''probe contact''', pt)),
+  (172, 'petitions: chair rewrites the text', 'permission denied', p[9], 'aal1', format('update petitions set body=''something else entirely'' where id=%L', pt)),
+  (173, 'petitions: answered before published', 'wrong_step', p[9], 'aal1', format('select decide_petition(%L,''answered'',''x'')', pt)),
+  (174, 'petitions: chair publishes', 'ok', p[9], 'aal1', format('select decide_petition(%L,''published'')', pt)),
+  (175, 'petitions: public, without the contact', 'ok', p[1], 'aal1', format('select 1 from public_petitions(%L) x where x::text like ''%%probe petition%%'' and x::text not like ''%%contact%%''', slg)),
+  (176, 'petitions: support', 'ok', p[1], 'aal1', format('select support_petition(%L,''00000000-0000-4000-8000-000000000001'')', pt)),
+  (177, 'petitions: again from the same browser', 'ok', p[1], 'aal1', format('select support_petition(%L,''00000000-0000-4000-8000-000000000001'')', pt)),
+  (178, 'petitions: counted once', 'ok', p[1], 'aal1', format('select 1 where public_petitions(%L,%L,''00000000-0000-4000-8000-000000000001'')->''petitions''->0 @> ''{"supports":1,"supported":true}''', slg, pt)),
+  (179, 'petitions: supports table is closed', 'permission denied', p[9], 'aal1', 'select 1 from petition_supports'),
+  (180, 'petitions: councillor sets the sitting', 'not_authorized', p[1], 'aal1', format('select set_petition_sitting(%L,%L)', pt, st)),
+  (181, 'petitions: chair, a trial sitting', 'not_authorized', p[9], 'aal1', format('select set_petition_sitting(%L,%L)', pt, trial)),
+  (182, 'petitions: chair, a real one', 'ok', p[9], 'aal1', format('select set_petition_sitting(%L,%L)', pt, st)),
+  (183, 'petitions: sitting stays hidden while sittings are off', 'ok', p[1], 'aal1', format('select 1 where public_petitions(%L,%L)->''petitions''->0->>''sitting'' is null', slg, pt)),
+  (184, 'petitions: answer needs words', 'answer_required', p[9], 'aal1', format('select decide_petition(%L,''answered'','' '')', pt)),
+  (185, 'petitions: answered', 'ok', p[9], 'aal1', format('select decide_petition(%L,''answered'',''probe answer'')', pt)),
+  (186, 'petitions: no support afterwards', 'petition_not_open', p[1], 'aal1', format('select support_petition(%L,gen_random_uuid())', pt)),
+  (187, 'petitions: old contacts are gone', 'ok', p[9], 'aal1', format('select 1 from petitions where id=%L and contact is null', pc)),
+  (188, 'petitions: only the cron clears contacts', 'permission denied', p[9], 'aal1', 'select forget_petition_contacts()');
 end $$;
 
 set local role authenticated;

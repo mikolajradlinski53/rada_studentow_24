@@ -35,7 +35,7 @@ export async function updateBranding(
   return { ok: true };
 }
 
-const ALL_SECTIONS: PortalSection[] = ['sittings', 'members', 'protocols'];
+const ALL_SECTIONS: PortalSection[] = ['sittings', 'members', 'protocols', 'petitions'];
 
 /** What the public portal shows (migration 059). Empty = no portal. */
 export async function updatePortal(slug: string, sections: PortalSection[]): Promise<ActionResult> {

@@ -12,6 +12,7 @@ const ROWS: { key: Section; label: string; hint: string }[] = [
   { key: 'sittings', label: 'Posiedzenia', hint: 'Terminy, zatwierdzony porządek obrad i ogłoszone wyniki' },
   { key: 'members', label: 'Skład rady', hint: 'Imiona, nazwiska i funkcje, bez adresów e-mail' },
   { key: 'protocols', label: 'Protokoły', hint: 'Tylko ze statusem „Opublikowany”. Jest w nich, kto był obecny i kto jak głosował jawnie. Wymaga włączonych posiedzeń.' },
+  { key: 'petitions', label: 'Petycje', hint: 'Studenci piszą petycje i anonimowo je popierają. Każdą zatwierdza najpierw przewodniczący lub administrator.' },
 ];
 
 /** What students see without signing in (migration 059). Everything starts off. */

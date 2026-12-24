@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { clsx } from 'clsx';
-import { BarChart3, CalendarDays, ClipboardCheck, FileText, ListChecks, ShieldCheck, Settings, UserRound, Vote } from 'lucide-react';
+import { BarChart3, CalendarDays, ClipboardCheck, FileText, ListChecks, Megaphone, ShieldCheck, Settings, UserRound, Vote } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { signOutDevice } from '@/lib/push-client';
 import { subscribeTopic } from '@/lib/realtime';
@@ -22,6 +22,8 @@ type NavItem = {
   desktopOnly?: boolean;
   /** Left out of the phone tab bar for these roles (their five are taken). */
   desktopOnlyFor?: Role[];
+  /** Shown only when its counter is given (the council uses it). */
+  optional?: boolean;
 };
 
 const NAV_ITEMS: NavItem[] = [
@@ -30,6 +32,7 @@ const NAV_ITEMS: NavItem[] = [
   { module: 'sessions', path: 'tasks', label: 'Sprawy', short: 'Sprawy', icon: ListChecks, roles: null, desktopOnlyFor: ['admin', 'auditor'] },
   { module: 'sessions', path: 'polls', label: 'Ankiety', short: 'Ankiety', icon: Vote, roles: null, desktopOnly: true },
   { module: 'sessions', path: 'stats', label: 'Frekwencja', short: 'Frekwencja', icon: BarChart3, roles: null, desktopOnly: true },
+  { module: null, path: 'petitions', label: 'Petycje', short: 'Petycje', icon: Megaphone, roles: ['admin', 'chair'], desktopOnly: true, optional: true },
   // Komisja Rewizyjna approves the agenda (migration 048).
   { module: 'sessions', path: 'review', label: 'Akceptacja porządku', short: 'Akceptacja', icon: ClipboardCheck, roles: ['auditor'] },
   { module: 'audit', path: 'audit', label: 'Logi', short: 'Logi', icon: ShieldCheck, roles: ['admin', 'chair', 'auditor'] },
@@ -49,11 +52,12 @@ interface SidebarProps {
   badges?: Record<string, number>;
 }
 
-function visibleNav(modules: OrgModule[], role: string) {
+function visibleNav(modules: OrgModule[], role: string, badges?: Record<string, number>) {
   return NAV_ITEMS.filter(
     (item) =>
       (item.module === null || modules.includes(item.module)) &&
-      (!item.roles || item.roles.includes(role as Role))
+      (!item.roles || item.roles.includes(role as Role)) &&
+      (!item.optional || badges?.[item.path] !== undefined)
   );
 }
 
@@ -241,7 +245,7 @@ function SidebarInner({
 
       {/* Navigation */}
       <nav className="flex-1 space-y-0.5 px-2 py-3">
-        {visibleNav(modules, role).map((item) => {
+        {visibleNav(modules, role, badges).map((item) => {
           const href = `/${orgSlug}/${item.path}`;
           const isActive = pathname.startsWith(href);
           return (

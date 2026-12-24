@@ -20,6 +20,8 @@ export async function GET(request: Request) {
 
   // Circular votes past their deadline get tallied even if nobody opens them.
   const { data: closedCircular } = await admin.rpc('close_due_circular_votes');
+  const { error: contactsError } = await admin.rpc('forget_petition_contacts');
+  if (contactsError) console.error('petition contacts not removed:', contactsError);
   if (!pushConfigured()) return NextResponse.json({ skipped: 'push not configured', closedCircular });
 
   const now = new Date();

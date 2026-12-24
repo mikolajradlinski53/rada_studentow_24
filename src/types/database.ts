@@ -25,7 +25,7 @@ export type FloorRequestStatus = 'waiting' | 'speaking' | 'done' | 'withdrawn' |
 
 export type OrgModule = 'sessions' | 'resolutions' | 'audit';
 /** Parts of the public portal an admin may switch on (migration 059). */
-export type PortalSection = 'sittings' | 'members' | 'protocols';
+export type PortalSection = 'sittings' | 'members' | 'protocols' | 'petitions';
 
 export interface Organization {
   id: string;

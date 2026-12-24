@@ -26,6 +26,7 @@ Wszystkie uwzględniają superadmina (`is_platform_admin()`) i wymagają
 | `get_user_org_ids()` | lista organizacji jak w `user_has_org_access` | organizacja |
 | `user_in_term(term_id)` | ma aktywny mandat w tej kadencji | kadencja |
 | `user_can_manage_term(term_id)` | jak wyżej, z rolą `admin` lub `chair` | kadencja |
+| `user_can_manage_org(org_id)` | `admin`/`chair` w którejś aktywnej kadencji organizacji (petycje) | organizacja |
 | `user_can_manage_session(session_id)` | `admin`/`chair` w kadencji posiedzenia albo jest jego prowadzącym (`chaired_by`) | posiedzenie |
 | `user_can_write_protocol(session_id)` | może prowadzić posiedzenie, jest protokolantem (`secretary`) albo `protocol_by` | posiedzenie |
 | `get_user_role(term_id)` | rola w tej kadencji (do wyświetlania, nie do decyzji o dostępie) | kadencja |
@@ -80,7 +81,8 @@ nie przepuści (albo odwrotnie: baza przepuści, czego UI nie pokazuje).
    (migracja 057): bieżący punkt, mówca i wynik już ogłoszony, tylko dla posiedzeń
    z linkiem do transmisji. Stronę rady zasilają `public_portal()` i
    `public_sitting()` (migracja 059), tylko w częściach włączonych przez admina
-   (`organizations.portal_sections`, domyślnie nic). Nowe pole dopisz tam
+   (`organizations.portal_sections`, domyślnie nic). Petycje (migracja 061) idą
+   wyłącznie przez funkcje; `contact` widzi tylko prezydium. Nowe pole dopisz tam
    świadomie, bo zobaczy je każdy.
 
 ## Jak sprawdzić nową regułę

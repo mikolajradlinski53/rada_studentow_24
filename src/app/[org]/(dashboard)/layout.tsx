@@ -42,6 +42,13 @@ export default async function DashboardLayout({
       .eq('assignee_mandate_id', ctx.mandateId).neq('status', 'done')
     : { count: 0 };
 
+  // Petitions waiting for the chair or an admin, where the council takes them (migration 061).
+  let petitions: { petitions?: number } = {};
+  if (ctx.org.portal_sections.includes('petitions') && (ctx.role === 'admin' || ctx.role === 'chair')) {
+    const { count } = await supabase.from('petitions').select('id', { count: 'exact', head: true }).eq('org_id', ctx.org.id).eq('status', 'new');
+    petitions = { petitions: count ?? 0 };
+  }
+
   return (
     <AppShell
       accent={ctx.org.accent_color}
@@ -53,7 +60,7 @@ export default async function DashboardLayout({
       role={ctx.role}
       modules={ctx.org.enabled_modules}
       orgs={orgs}
-      badges={{ review: reviewCount, tasks: taskCount ?? 0 }}
+      badges={{ review: reviewCount, tasks: taskCount ?? 0, ...petitions }}
     >
       {children}
     </AppShell>
