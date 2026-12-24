@@ -16,7 +16,7 @@ test('publiczna strona rady', async ({ browser, baseURL }) => {
   };
   const sitting = { organ_id: council.organId, term_id: council.termId };
   const days = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
-  const past = await add('sessions', { ...sitting, title: 'Listopadowe', status: 'closed', scheduled_at: days(-20), location: 'Sala 1' });
+  const past = await add('sessions', { ...sitting, title: 'Listopadowe', status: 'scheduled', scheduled_at: days(-20), location: 'Sala 1' });
   await add('sessions', { ...sitting, title: 'Styczniowe', status: 'scheduled', scheduled_at: days(10), mode: 'remote', location: 'https://spotkanie.example/tajne' });
   await add('sessions', { ...sitting, title: 'Szkic posiedzenia', status: 'draft', scheduled_at: days(20) });
   const item = await add('agenda_items', { session_id: past, position: 1, title: 'Budżet', item_type: 'resolution', approval_status: 'approved' });
@@ -25,6 +25,7 @@ test('publiczna strona rady', async ({ browser, baseURL }) => {
     votes_for: 0, votes_against: 2, closed_at: days(-20), results_announced_at: days(-20),
   });
   await add('protocols', { session_id: past, body: '# Protokół\n\nTreść protokołu listopadowego.', status: 'published' });
+  await db.from('sessions').update({ status: 'closed' }).eq('id', past); // the agenda locks with it
   const { error } = await db.from('mandates').update({ role: 'admin' }).eq('id', council.chair.mandateId);
   expect(error).toBeNull();
   await db.from('organizations').update({ portal_sections: [] }).eq('slug', SLUG);
