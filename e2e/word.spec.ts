@@ -9,7 +9,7 @@ const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.doc
 
 /** What a reader of the file sees, line breaks as \n. */
 const text = (file: Buffer) => new PizZip(file).file('word/document.xml')!.asText()
-  .replace(/<w:br\/>|<\/w:p>/g, '\n').replace(/<[^>]+>/g, '').replaceAll('&lt;', '<').replaceAll('&amp;', '&');
+  .replace(/<w:br\/>|<\/w:p>/g, '\n').replace(/<[^>]+>/g, '').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
 
 test('uchwała w szablonie Worda', async ({ browser, baseURL }) => {
   await assertLocalApp(baseURL!);
