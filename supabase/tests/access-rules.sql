@@ -224,6 +224,18 @@ begin
   (153, 'portal: approved agenda only, nothing unannounced, no draft protocol', 'ok', p[1], 'aal1', format('select 1 from public_sitting(%L,%L) x where x::text like ''%%probe portal ok%%'' and x::text !~ ''pending|unannounced|probe draft''', slg, st)),
   (154, 'portal: trial sitting by its address', 'ok', p[1], 'aal1', format('select 1 where public_sitting(%L,%L) is null', slg, trial)),
   (155, 'portal: sitting under another council', 'ok', p[1], 'aal1', format('select 1 where public_sitting(''no-such'',%L) is null', st));
+
+  -- Search. Person 4's mandate is inactive, so they are a visitor here.
+  insert into resolutions (session_id, term_id, org_id, number, signature, title, body, status) values
+    (s[1], v_term, v_org, 9001, 'probe/9001', 'przyjęcia budżetu Żółwionaliów', 'Rada kupuje latawce.', 'adopted'),
+    (s[1], v_old, v_org, 9002, 'probe/9002', 'przyjęcia budżetu Żółwionaliów dawnych', '', 'published');
+  insert into cases (n, step, expected, uid, q) values
+  (156, 'search: other endings, no diacritics, every term', 'rows=2', p[1], format('select 1 from find_resolutions(%L,''zolwionalia budzet'') where signature like ''probe/%%''', slg)),
+  (157, 'search: a word from the body', 'ok', p[1], format('select 1 from find_resolutions(%L,''latawiec latawce'') where signature like ''probe/%%''', slg)),
+  (158, 'search: by signature', 'ok', p[1], format('select 1 from find_resolutions(%L,''probe/9001'')', slg)),
+  (159, 'search: common words alone do not bring in the rest', 'rows=0', p[1], format('select 1 from find_resolutions(%L,''przyjęcia regulaminu akwarium'') where signature like ''probe/%%''', slg)),
+  (160, 'search: inactive mandate sees published only', 'ok', p[4], format('select 1 from (select string_agg(signature,'','') x from find_resolutions(%L,''żółwionalia'')) q where x = ''probe/9002''', slg)),
+  (161, 'search: member on the public page sees published only', 'ok', p[1], format('select 1 from (select string_agg(signature,'','') x from find_resolutions(%L,''żółwionalia'',10,true)) q where x = ''probe/9002''', slg));
 end $$;
 
 set local role authenticated;

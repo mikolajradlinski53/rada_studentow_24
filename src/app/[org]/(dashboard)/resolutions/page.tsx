@@ -5,33 +5,26 @@ import { clsx } from 'clsx';
 import { ChevronRight, ExternalLink, FileDown, FileText } from 'lucide-react';
 import { getOrgContext } from '@/lib/org';
 import type { ResolutionStatus } from '@/types/database';
-import { SearchBox, searchPattern } from '@/components/ui/search-box';
-
-const STATUS: Record<ResolutionStatus, { label: string; tone: string }> = {
-  draft: { label: 'Szkic', tone: 'bg-zinc-800 text-zinc-400' },
-  adopted: { label: 'Uchwalona', tone: 'bg-emerald-900/50 text-emerald-300' },
-  published: { label: 'Opublikowana', tone: 'bg-sky-900/40 text-sky-300' },
-  revoked: { label: 'Uchylona', tone: 'bg-red-900/40 text-red-300' },
-};
+import { RESOLUTION_STATUS } from '@/lib/resolution';
+import { SearchBox } from '@/components/ui/search-box';
 
 export default async function ResolutionsPage({
   params, searchParams,
 }: { params: Promise<{ org: string }>; searchParams: Promise<{ q?: string }> }) {
   const { org } = await params;
   const q = (await searchParams).q ?? '';
-  const pattern = searchPattern(q);
   const ctx = await getOrgContext(org);
   if (!ctx) notFound();
 
   const supabase = await createServerSupabase();
 
-  // Scope to this org's active term (isolation).
-  let query = supabase
-    .from('resolutions')
-    .select('id, signature, title, status, session:sessions(title)')
-    .eq('term_id', ctx.termId);
-  if (pattern) query = query.or(`signature.ilike.${pattern},title.ilike.${pattern},body.ilike.${pattern}`);
-  const { data: resolutions } = await query.order('number', { ascending: false });
+  // The list is this term's; searching looks through every term (migration 060).
+  type Row = { id: string; signature: string; title: string; status: string; term_id: string };
+  const { data } = q.trim()
+    ? await supabase.rpc('find_resolutions', { p_slug: org, p_query: q })
+    : await supabase.from('resolutions').select('id, signature, title, status, term_id')
+      .eq('term_id', ctx.termId).order('number', { ascending: false });
+  const resolutions = data as Row[] | null;
 
   return (
     <div>
@@ -49,7 +42,7 @@ export default async function ResolutionsPage({
         </Link>
       </div>
 
-      <div className="mb-4"><SearchBox action={`/${org}/resolutions`} q={q} placeholder="Szukaj w uchwałach (numer, tytuł, treść)" /></div>
+      <div className="mb-4"><SearchBox action={`/${org}/resolutions`} q={q} placeholder="Czy już to uchwalaliśmy? Szukaj we wszystkich kadencjach" /></div>
 
       {!resolutions?.length ? (
         <div className="rounded-2xl border border-dashed border-zinc-800 px-6 py-12 text-center">
@@ -60,7 +53,7 @@ export default async function ResolutionsPage({
       ) : (
         <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/50">
           {resolutions.map((res, i) => {
-            const status = STATUS[res.status as ResolutionStatus];
+            const status = RESOLUTION_STATUS[res.status as ResolutionStatus];
             return (
               <div key={res.id} className={clsx('flex items-center gap-1 pr-2', i > 0 && 'border-t border-zinc-800/80')}>
                 <Link href={`/${org}/resolutions/${res.id}`}
@@ -74,6 +67,7 @@ export default async function ResolutionsPage({
                     <span className={clsx('mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium', status.tone)}>
                       {status.label}
                     </span>
+                    {res.term_id !== ctx.termId && <span className="ml-1.5 text-[11px] text-zinc-500">poprzednia kadencja</span>}
                   </div>
                   <ChevronRight className="h-4 w-4 shrink-0 text-zinc-600" aria-hidden />
                 </Link>

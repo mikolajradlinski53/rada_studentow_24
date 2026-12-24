@@ -1,3 +1,4 @@
+import type { ResolutionStatus } from '@/types/database';
 /** Builds an uchwała signature from the organ's prefix + pattern. */
 export function buildSignature(
   prefix: string,
@@ -35,3 +36,10 @@ export function titleFromVote(voteTitle: string): string {
     .replace(/^w\s+sprawie\s+/i, '')
     .trim();
 }
+
+export const RESOLUTION_STATUS: Record<ResolutionStatus, { label: string; tone: string }> = {
+  draft: { label: 'Szkic', tone: 'bg-zinc-800 text-zinc-400' },
+  adopted: { label: 'Uchwalona', tone: 'bg-emerald-900/50 text-emerald-300' },
+  published: { label: 'Opublikowana', tone: 'bg-sky-900/40 text-sky-300' },
+  revoked: { label: 'Uchylona', tone: 'bg-red-900/40 text-red-300' },
+};

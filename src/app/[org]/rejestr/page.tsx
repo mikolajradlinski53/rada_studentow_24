@@ -5,7 +5,7 @@ import { ChevronRight, FileText } from 'lucide-react';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { PublicShell } from '@/components/ui/public-shell';
 import { plLong } from '@/lib/dates';
-import { SearchBox, searchPattern } from '@/components/ui/search-box';
+import { SearchBox } from '@/components/ui/search-box';
 
 // Public registry - no auth. RLS exposes only published resolutions + org info.
 export default async function PublicRegistryPage({
@@ -13,20 +13,18 @@ export default async function PublicRegistryPage({
 }: { params: Promise<{ org: string }>; searchParams: Promise<{ q?: string }> }) {
   const { org: slug } = await params;
   const q = (await searchParams).q ?? '';
-  const pattern = searchPattern(q);
   const supabase = await createServerSupabase();
 
   const { data: org } = await supabase
     .from('organizations').select('id, name, portal_sections').eq('slug', slug).maybeSingle();
   if (!org) notFound();
 
-  let query = supabase
-    .from('resolutions')
-    .select('id, signature, title, signed_at')
-    .eq('org_id', org.id)
-    .eq('status', 'published');
-  if (pattern) query = query.or(`signature.ilike.${pattern},title.ilike.${pattern},body.ilike.${pattern}`);
-  const { data: resolutions } = await query.order('number', { ascending: false });
+  type Row = { id: string; signature: string; title: string; signed_at: string | null };
+  const { data } = q.trim()
+    ? await supabase.rpc('find_resolutions', { p_slug: slug, p_query: q, p_published_only: true })
+    : await supabase.from('resolutions').select('id, signature, title, signed_at')
+      .eq('org_id', org.id).eq('status', 'published').order('number', { ascending: false });
+  const resolutions = data as Row[] | null;
 
   return (
     <PublicShell orgName={org.name} slug={slug} home={org.portal_sections.length ? 'portal' : 'rejestr'}>

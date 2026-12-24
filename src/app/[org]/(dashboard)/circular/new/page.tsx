@@ -7,6 +7,7 @@ import { clsx } from 'clsx';
 import { ChevronLeft } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { broadcastPush } from '@/lib/push-client';
+import { SimilarResolutions } from '@/components/session/similar-resolutions';
 
 const field = 'h-12 w-full rounded-xl border border-zinc-700 bg-zinc-800/80 px-4 text-[16px] text-zinc-100 placeholder-zinc-600 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30';
 const label = 'mb-2 block px-1 text-[13px] font-medium text-zinc-400';
@@ -84,6 +85,7 @@ export default function NewCircularVotePage() {
           <label htmlFor="c-title" className={label}>W sprawie</label>
           <input id="c-title" required value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300}
             placeholder="np. przyjęcia budżetu Juwenaliów 2027" className={field} />
+          <div className="mt-2"><SimilarResolutions title={title} /></div>
         </div>
         <div>
           <label htmlFor="c-body" className={label}>Projekt uchwały / uzasadnienie <span className="font-normal text-zinc-600">(opcjonalnie)</span></label>

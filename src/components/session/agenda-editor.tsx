@@ -9,6 +9,7 @@ import { broadcastPush } from '@/lib/push-client';
 import type { AgendaItem, AgendaItemType, VoteType } from '@/types/database';
 import { AgendaMaterials } from './agenda-materials';
 import { AgendaComments } from './agenda-comments';
+import { SimilarResolutions } from './similar-resolutions';
 
 const ITEM_TYPE_LABELS: Record<AgendaItemType, string> = {
   procedural: 'Proceduralne',
@@ -221,6 +222,7 @@ export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMateri
                 </button>
               ))}
             </div>
+            {newType === 'resolution' && <SimilarResolutions title={newTitle} />}
             {VOTED.includes(newType) && <VoteTypePicker value={newVoteType} onChange={setNewVoteType} />}
             {VOTED.includes(newType) && (
               <textarea value={newQuestion} onChange={(e) => setNewQuestion(e.target.value)} rows={2} maxLength={500}

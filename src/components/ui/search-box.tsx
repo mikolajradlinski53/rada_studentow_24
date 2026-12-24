@@ -17,9 +17,3 @@ export function SearchBox({ action, q, placeholder }: { action: string; q: strin
     </form>
   );
 }
-
-/** Safe ilike pattern for a PostgREST .or() filter (strips filter syntax). */
-export function searchPattern(q: string) {
-  const clean = q.replace(/[%_,()*\\:."]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
-  return clean ? `%${clean}%` : null;
-}
