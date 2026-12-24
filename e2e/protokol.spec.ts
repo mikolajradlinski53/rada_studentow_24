@@ -38,7 +38,7 @@ test('protokół z danych posiedzenia', async ({ browser, baseURL }) => {
   const motion = await add('votes', { session_id: id, agenda_item_id: budget, title: 'Głosowanie: Budżet', vote_type: 'open', vote_kind: 'motion', status: 'open' });
   await run(db.from('ballots').insert([[ala, 'for'], [bartek, 'for'], [celina, 'against']].map(([c, choice]) => ({ vote_id: motion, mandate_id: (c as typeof ala).mandateId, choice }))));
   await run(db.from('votes').update({ status: 'closed', result: 'passed', votes_for: 2, votes_against: 1, votes_abstain: 0, closed_at: at('17:35'), results_announced_at: at('17:35') }).eq('id', motion));
-  await add('resolutions', { session_id: id, term_id: council.termId, vote_id: motion, number: 1, signature: '1/2026-2027/RT', title: 'Budżet', status: 'adopted' });
+  // The resolution comes from the trigger (migration 046).
 
   // One seat, a level result: nobody is elected and the protocol must say so.
   const election = await add('votes', { session_id: id, agenda_item_id: delegate, title: 'Wybory: Delegat', vote_type: 'secret', vote_kind: 'election', seats: 1, status: 'open' });
@@ -82,7 +82,7 @@ test('protokół z danych posiedzenia', async ({ browser, baseURL }) => {
       '**Obecni (3):**\n- Ala Pierwsza\n- Bartek Drugi\n- Celina Trzecia', '**Nieobecni (1):**\n- Darek Czwarty',
       '### 1. Budżet\n**Głos zabrali:** Bartek Drugi\nOmówiono wydatki na wiosnę.',
       'Za: 2 · Przeciw: 1 · Wstrzymujące się: 0 → **PRZYJĘTO**\n- Za: Ala Pierwsza, Bartek Drugi\n- Przeciw: Celina Trzecia',
-      '**Podjęto:** 1/2026-2027/RT w sprawie Budżet',
+      '**Podjęto:** Uchwała 1/2026-2027/RT w sprawie Budżet',
       '### 2. Delegat\n**Głos zabrali:** Celina Trzecia', 'oddano głosów: 2', 'Remis o ostatnie miejsce: Jan, Anna.',
       '- Przerwa (10 min) — zgł. Ala Pierwsza — **odrzucony**',
     ]) expect(body).toContain(line);

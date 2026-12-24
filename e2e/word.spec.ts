@@ -37,6 +37,7 @@ test('uchwała w szablonie Worda', async ({ browser, baseURL }) => {
       await page.waitForURL('**/weryfikacja');
       await page.getByRole('button', { name: 'Włącz logowanie dwuetapowe' }).click();
       await page.locator('#mfa-code').fill(totp(await page.locator('p.font-mono').innerText()));
+      await page.getByRole('button', { name: 'Kod zapisany, dalej' }).click();
       await page.waitForURL(`**/${SLUG}/sessions`);
     })(),
     (async () => { await signIn(ala, council.councillors[0]); await ala.waitForURL(`**/${SLUG}/sessions`); })(),

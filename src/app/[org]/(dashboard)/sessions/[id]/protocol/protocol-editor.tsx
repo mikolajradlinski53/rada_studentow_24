@@ -9,6 +9,7 @@ import { clsx } from 'clsx';
 import { Check, ChevronLeft, Eye, FileDown, Mic, Pencil, RefreshCw, ScrollText, Sparkles } from 'lucide-react';
 import type { ProtocolStatus } from '@/types/database';
 import { runAiStream } from '@/lib/ai';
+import { PL_TZ } from '@/lib/dates';
 import { createClient } from '@/lib/supabase/client';
 import { MarkdownDoc } from '@/components/markdown-doc';
 import { generateProtocol, saveProtocol } from './actions';
@@ -128,7 +129,7 @@ export function ProtocolEditor({
         </div>
         {generatedAt && (
           <p className="mt-1 text-[13px] text-zinc-500">
-            Złożony z danych {format(new Date(generatedAt), "d MMMM yyyy, 'godz.' HH:mm", { locale: pl })} · {STATUS_LABEL[status].toLowerCase()}
+            Złożony z danych {format(new Date(generatedAt), "d MMMM yyyy, 'godz.' HH:mm", { locale: pl, in: PL_TZ })} · {STATUS_LABEL[status].toLowerCase()}
           </p>
         )}
       </div>

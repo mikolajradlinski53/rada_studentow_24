@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { clsx } from 'clsx';
 import { Check, ChevronLeft, Clock, FileText, Lock, Users, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
@@ -48,6 +49,7 @@ export function CircularView({
   const live = useLiveSession(sessionId);
   const { loading, session, agendaItems, myMandate, myBallot, openVoterIds, quorum, refetch } = live;
   const supabase = createClient();
+  const router = useRouter();
   const now = useNow(30_000);
   const [vote, setVote] = useState<Vote | null>(null);
 
@@ -62,6 +64,12 @@ export function CircularView({
     supabase.from('votes').select('*').eq('session_id', sessionId).order('opened_at').limit(1).maybeSingle()
       .then(({ data }) => setVote((data as Vote) ?? null));
   }, [sessionId, supabase, live.activeVote?.id, live.activeVote?.secret_cast_count, live.closedVotes, session?.status]);
+
+  // A passed vote makes its resolution by itself (migration 046): fetch the link to it.
+  const result = vote?.result;
+  useEffect(() => {
+    if (result === 'passed' && !resolutionId) router.refresh();
+  }, [result, resolutionId, router]);
 
   if (loading || !session) {
     return <div className="h-64 animate-pulse rounded-2xl bg-zinc-900/60" />;

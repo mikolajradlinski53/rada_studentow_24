@@ -36,11 +36,11 @@ test('głosowania obiegowe', async ({ browser, baseURL }) => {
     await ala.goto(`/${SLUG}/sessions`);
     await ala.locator(`a[href$="/circular/${id}"]`).first().click();
     await expect(ala.getByText('Rada przyjmuje: zakupu namiotu.')).toBeVisible();
-    await pick(ala, 'Za');
+    await pick(ala, 'ZA');
     await expect(ala.getByText('Głos oddany')).toBeVisible();
     await ala.screenshot({ path: test.info().outputPath('01-telefon.png'), fullPage: true });
     await bartek.goto(`/${SLUG}/circular/${id}`);
-    await pick(bartek, 'Przeciw');
+    await pick(bartek, 'PRZECIW');
     await expect(bartek.getByText('Głos oddany')).toBeVisible();
     await expect(chair.getByText('osiągnięte')).toBeVisible();
     await expect(chair.getByText('2 / 2')).toBeVisible();
@@ -54,8 +54,8 @@ test('głosowania obiegowe', async ({ browser, baseURL }) => {
 
   await test.step('Remis rozstrzyga przewodnicząca, z wyniku powstaje uchwała', async () => {
     await chair.screenshot({ path: test.info().outputPath('02-remis.png'), fullPage: true });
-    await chair.getByRole('button', { name: 'Za', exact: true }).click();
-    await chair.getByRole('button', { name: 'Utwórz uchwałę' }).click();
+    await chair.getByRole('button', { name: 'ZA', exact: true }).click();
+    await chair.getByRole('link', { name: 'Otwórz uchwałę' }).click();
     await chair.waitForURL(/\/resolutions\/[0-9a-f-]{36}$/);
     await expect(chair.getByText('zakupu namiotu').first()).toBeVisible();
   });
@@ -63,13 +63,13 @@ test('głosowania obiegowe', async ({ browser, baseURL }) => {
   await test.step('Tajne: po terminie nie da się głosować, a bez kworum nic nie przechodzi', async () => {
     const id = await open('zmiany logo', true);
     await Promise.all([ala, bartek].map((p) => p.goto(`/${SLUG}/circular/${id}`)));
-    await pick(ala, 'Za');
+    await pick(ala, 'ZA');
     await expect(ala.getByText('Głos oddany')).toBeVisible();
-    await expect(bartek.getByRole('button', { name: 'Za', exact: true })).toBeVisible();
+    await expect(bartek.getByRole('button', { name: 'ZA', exact: true })).toBeVisible();
     const { error } = await db.from('votes').update({ closes_at: new Date(Date.now() - 60_000).toISOString() }).eq('session_id', id);
     expect(error).toBeNull();
     const late = bartek.waitForEvent('dialog');
-    await pick(bartek, 'Za');
+    await pick(bartek, 'ZA');
     expect((await late).message()).toBe('Termin głosowania minął.');
     expect(problems.splice(0)).toEqual(['Bartek: komunikat „Termin głosowania minął.”']);
 

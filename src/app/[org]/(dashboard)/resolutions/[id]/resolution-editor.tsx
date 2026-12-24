@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
 import { pl } from 'date-fns/locale';
+import { PL_TZ } from '@/lib/dates';
 import { clsx } from 'clsx';
 import { Check, ChevronDown, ChevronLeft, FileDown, FileText, Languages, Sparkles } from 'lucide-react';
 import type { ResolutionStatus } from '@/types/database';
@@ -128,7 +129,7 @@ export function ResolutionEditor({
           <h1 className="text-[22px] font-semibold leading-tight tracking-tight text-zinc-50">{signature}</h1>
           <p className="mt-1 text-[13px] leading-relaxed text-zinc-500">
             Z posiedzenia: {sessionTitle}
-            {signedAt && signerName && <><br />Podpisał(a): {signerName}, {format(new Date(signedAt), 'd MMMM yyyy', { locale: pl })}</>}
+            {signedAt && signerName && <><br />Podpisał(a): {signerName}, {format(new Date(signedAt), 'd MMMM yyyy', { locale: pl, in: PL_TZ })}</>}
           </p>
         </div>
         <div className="flex shrink-0 flex-col gap-2 sm:flex-row">

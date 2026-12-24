@@ -35,7 +35,7 @@ export async function createResolutionFromVote(slug: string, voteId: string): Pr
   if (!ctx) return { error: 'Brak uprawnień' };
 
   const { data: existing } = await supabase.from('resolutions').select('id').eq('vote_id', voteId).maybeSingle();
-  if (existing) return { error: 'Uchwała dla tego głosowania już istnieje' };
+  if (existing) return { ok: true, id: existing.id }; // made by the trigger (046) meanwhile
 
   const session = vote.session as unknown as {
     term_id: string;
