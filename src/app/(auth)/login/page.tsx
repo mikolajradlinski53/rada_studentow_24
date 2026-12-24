@@ -6,6 +6,7 @@ import { clsx } from 'clsx';
 import { ArrowLeft, Eye, EyeOff, Mail } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { syncPush } from '@/lib/push-client';
+import { safeNext } from '@/lib/safe-next';
 
 type Mode = 'password' | 'code';
 
@@ -39,20 +40,29 @@ function Login() {
 
   useEffect(() => { if (codeSent) codeRef.current?.focus(); }, [codeSent]);
 
-  const done = () => { void syncPush(); router.replace('/'); router.refresh(); };
+  const done = async () => {
+    void syncPush();
+    const next = safeNext(params.get('next'));
+    const supabase = createClient();
+    const { data: { session } } = await supabase.auth.getSession();
+    // "/" also handles a temporary password and new invitations; a direct link skips it.
+    if (next !== '/') await supabase.rpc('accept_my_invitations');
+    router.replace(session?.user.user_metadata?.must_change_password ? '/' : next);
+    router.refresh();
+  };
 
   const signInPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setError(null);
     const { error } = await createClient().auth.signInWithPassword({ email: email.trim(), password });
-    setBusy(false);
     if (error) {
+      setBusy(false);
       setError(error.message.toLowerCase().includes('invalid')
         ? `Nieprawidłowy email lub hasło. Nie masz hasła? Poproś administratora albo zaloguj się ${EMAIL_CODE ? 'kodem' : 'linkiem'} z maila.`
         : 'Nie udało się zalogować. Spróbuj ponownie za chwilę.');
       return;
     }
-    done();
+    await done();
   };
 
   const sendCode = async (e?: React.FormEvent) => {
@@ -78,7 +88,7 @@ function Login() {
     const { error } = await createClient().auth.verifyOtp({ email: email.trim(), token: value, type: 'email' });
     setBusy(false);
     if (error) { setError('Kod jest nieprawidłowy lub wygasł.'); setCode(''); return; }
-    done();
+    await done();
   };
 
   const field = 'h-12 w-full rounded-xl border border-zinc-700 bg-zinc-800/80 px-4 text-[16px] text-zinc-100 placeholder-zinc-600 outline-none transition-colors focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30';

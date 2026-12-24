@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { safeNext } from '@/lib/safe-next';
 
 const isDev = process.env.NODE_ENV === 'development';
 const SUPABASE = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -80,17 +81,25 @@ export async function proxy(request: NextRequest) {
     // Public resolution registry, transmission, portal, petitions: /{orgSlug}/rejestr|transmisja|portal|petycje[/...]
     /^\/[^/]+\/(rejestr|transmisja|portal|petycje)(\/|$)/.test(request.nextUrl.pathname);
 
+  // Cookies refreshed (or cleared) above have to travel with a redirect too.
+  const redirect = (path: string) => {
+    const response = NextResponse.redirect(new URL(path, request.nextUrl));
+    supabaseResponse.cookies.getAll().forEach((c) => response.cookies.set(c));
+    return response;
+  };
+
   if (!user && !isPublicRoute) {
-    const url = request.nextUrl.clone();
-    url.pathname = '/login';
-    return NextResponse.redirect(url);
+    // Back to the page from the notification or calendar after signing in.
+    const { pathname, searchParams } = request.nextUrl;
+    const query = new URLSearchParams(searchParams);
+    query.delete('_rsc');
+    const target = safeNext(`${pathname}${query.size ? `?${query}` : ''}`);
+    return redirect(target === '/' || pathname.startsWith('/api/') ? '/login' : `/login?next=${encodeURIComponent(target)}`);
   }
 
   // Redirect authenticated users away from login (root resolves their default org)
   if (user && request.nextUrl.pathname === '/login') {
-    const url = request.nextUrl.clone();
-    url.pathname = '/';
-    return NextResponse.redirect(url);
+    return redirect(safeNext(request.nextUrl.searchParams.get('next')));
   }
 
   return supabaseResponse;

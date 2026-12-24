@@ -34,8 +34,9 @@ export async function openDevice(browser: Browser, who: string, problems: string
   return page;
 }
 
-export async function signIn(page: Page, a: Account) {
-  await page.goto('/login');
+/** `path`: a page behind the sign-in, which should lead back to it. */
+export async function signIn(page: Page, a: Account, path = '/login') {
+  await page.goto(path);
   const submit = page.getByRole('button', { name: 'Zaloguj się' });
   await expect(async () => { // typing before hydration is lost
     await page.locator('#email').fill('');

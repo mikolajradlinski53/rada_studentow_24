@@ -199,7 +199,7 @@ test('posiedzenie od zaproszenia do zamknięcia', async ({ browser, baseURL }) =
     await expect(viewer.frameLocator('iframe[title="Transmisja"]').getByText('film')).toBeVisible(); // CSP lets it load
     await shot(viewer, '09-transmisja');
     await viewer.goto(`/${SLUG}/sessions`);
-    await viewer.waitForURL('**/login');
+    await viewer.waitForURL((u) => u.pathname === '/login' && u.searchParams.get('next') === `/${SLUG}/sessions`);
   });
 
   await test.step('Zamknięcie i uchwały', async () => {
