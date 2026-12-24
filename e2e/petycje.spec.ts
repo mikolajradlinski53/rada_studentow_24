@@ -58,6 +58,7 @@ test('petycja od wysłania do odpowiedzi', async ({ browser, baseURL }) => {
   await test.step('Dwie osoby popierają, każda raz', async () => {
     await student.reload();
     await student.getByRole('link', { name: new RegExp(TITLE) }).click();
+    await student.waitForURL(/\/petycje\/[0-9a-f-]{36}$/);
     const url = student.url();
     await student.getByRole('button', { name: 'Popieram' }).click();
     await expect(student.getByText('Popierasz tę petycję')).toBeVisible();
