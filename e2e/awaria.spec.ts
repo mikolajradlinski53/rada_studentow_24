@@ -1,5 +1,5 @@
 import { test, expect, type Page, type WebSocketRoute } from '@playwright/test';
-import { BEAMER, DESKTOP, assertLocalApp, createCouncil, database, openDevice, signIn, watch } from './setup';
+import { BEAMER, DESKTOP, assertLocalApp, createCouncil, database, openDevice, signIn } from './setup';
 
 // The bad day in the room: 20 phones at once, some lose the network mid-vote.
 const SLUG = 'awaria';
@@ -45,10 +45,11 @@ test('20 telefonów i zrywająca się sieć', async ({ browser, baseURL }) => {
   await signIn(chair, council.chair);
   await chair.waitForURL(`**/${SLUG}/sessions`);
   await chair.goto(`/${SLUG}/sessions/${id}/live`);
-  const projector = await chair.context().newPage();
-  watch(projector, 'rzutnik', problems);
+  // Its own computer: losing the network there must not cut off the chair.
+  const projector = await openDevice(browser, 'rzutnik', problems, BEAMER);
   const projectorNet = await network(projector);
-  await projector.setViewportSize(BEAMER);
+  await signIn(projector, council.chair);
+  await projector.waitForURL(`**/${SLUG}/sessions`);
   await projector.goto(`/${SLUG}/projector/${id}`);
 
   const phones = await Promise.all(council.councillors.map(async (c) => {
