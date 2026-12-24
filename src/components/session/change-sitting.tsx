@@ -88,7 +88,7 @@ export function ChangeSitting({ session, answers }: {
       )}
 
       {open === 'change' && (
-        <form onSubmit={change} aria-label="Zmiana posiedzenia" className="w-full space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
+        <form onSubmit={change} onChange={() => setError(null)} aria-label="Zmiana posiedzenia" className="w-full space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
           <div className="space-y-2">
             <label htmlFor="change-title" className={label}>Nazwa</label>
             <input id="change-title" name="title" required maxLength={300} defaultValue={session.title} autoComplete="off" className={field} />

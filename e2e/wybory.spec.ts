@@ -65,6 +65,7 @@ test('wybory z drugą turą, oglądane na transmisji', async ({ browser, baseURL
     await chair.getByRole('radio', { name: 'Ponad połowa głosów' }).click();
     await chair.getByRole('button', { name: 'Otwórz głosowanie' }).click();
     await expect(phones[0].getByText('Zasada: wymagana ponad połowa oddanych głosów.')).toBeVisible();
+    await expect(phones[0].getByRole('button', { name: 'Piotr', exact: true })).toBeVisible();
     await phones[0].screenshot({ path: test.info().outputPath('01-telefon.png') });
     await expect(viewer.getByText('Trwa głosowanie w wyborach')).toBeVisible();
     await vote(['Jan', 'Jan', 'Anna', 'Anna']);

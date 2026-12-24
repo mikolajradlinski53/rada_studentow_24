@@ -154,7 +154,9 @@ export function ElectionActive({
       <p className="text-base font-medium text-zinc-100">{vote.title}</p>
       <p className="mb-4 mt-0.5 text-[13px] text-zinc-400">Zasada: {electionRuleLabel(vote.election_rule)}.</p>
 
-      {isCheckedIn && !myBallot ? (
+      {isCheckedIn && !myBallot && candidates.length === 0 ? ( // the vote reaches the phone a moment before its candidates
+        <p role="status" className="text-center text-sm text-zinc-400">Wczytywanie kandydatów…</p>
+      ) : isCheckedIn && !myBallot ? (
         <div className="space-y-3">
           {multi && (
             <p className="text-xs text-amber-300/90">Wybierz do {vote.seats} kandydatów · zaznaczono {selected.length}/{vote.seats}</p>

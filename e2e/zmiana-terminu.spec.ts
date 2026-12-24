@@ -70,6 +70,7 @@ test('zmiana terminu, odwołanie i przywrócenie posiedzenia', async ({ browser,
     await form.getByRole('button', { name: 'Zapisz i powiadom radnych' }).click();
     await expect(form.getByText('Ten termin już minął.')).toBeVisible();
     await form.getByLabel('Data').fill(day(12));
+    await expect(form.getByRole('alert')).toHaveCount(0);
     await form.getByLabel('Godzina').fill('18:30');
     await form.getByLabel(/Miejsce/).fill('Aula');
     await chair.screenshot({ path: test.info().outputPath('01-formularz.png'), fullPage: true });
