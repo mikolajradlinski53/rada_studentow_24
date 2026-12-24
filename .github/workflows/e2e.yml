@@ -32,7 +32,9 @@ jobs:
       - name: Baza i przeglądarka
         run: |
           npx playwright install --with-deps chromium & browser=$!
-          npx supabase start -x studio,imgproxy,edge-runtime,logflare,vector,mailpit,postgres-meta,supavisor
+          start() { npx supabase start -x studio,imgproxy,edge-runtime,logflare,vector,mailpit,postgres-meta,supavisor; }
+          # Docker on the runner sometimes fails to give the database its port. Tests themselves are never retried.
+          start || { npx supabase stop --no-backup; sleep 5; start; }
           wait $browser
       - name: Adres i klucze lokalnej bazy
         run: |
