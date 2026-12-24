@@ -121,3 +121,8 @@ blokuje `guard_vote_item_approved`. Status zmienia wyłącznie
 `review_agenda_item()`; trigger `agenda_approval` odrzuca zmianę kolumn
 akceptacji z API. Trigger celowo nie jest `SECURITY DEFINER`: musi widzieć rolę
 wywołującego w `current_user`.
+
+**Sprawy (migracja 055).** `tasks` czyta cała kadencja (`user_in_term`), zapisuje
+`admin`/`chair` (`user_can_manage_term`). Osoba odpowiedzialna zmienia tylko status i
+notatkę, przez `set_task_status()`. Trigger `tasks_guard` pilnuje, żeby osoba i uchwała
+były z tej samej kadencji.

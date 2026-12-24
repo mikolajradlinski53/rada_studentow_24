@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenariusz: [posiedzenie, awaria, tryb-probny]
+        scenariusz: [posiedzenie, awaria, tryb-probny, sprawy]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -43,6 +43,14 @@ jobs:
             echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
             echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
           } >> "$GITHUB_ENV"
+      - name: Klucze powiadomień i crona (jednorazowe)
+        if: matrix.scenariusz == 'sprawy'
+        run: |
+          node -e '
+            const k = require("web-push").generateVAPIDKeys();
+            console.log(`::add-mask::${k.privateKey}`);
+            require("fs").appendFileSync(process.env.GITHUB_ENV,
+              `NEXT_PUBLIC_VAPID_PUBLIC_KEY=${k.publicKey}\nVAPID_PRIVATE_KEY=${k.privateKey}\nCRON_SECRET=${require("crypto").randomUUID()}\n`);'
       - run: npm run build
       - run: npm run e2e -- ${{ matrix.scenariusz }}
       - uses: actions/upload-artifact@v4

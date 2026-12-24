@@ -5,6 +5,8 @@ import { clsx } from 'clsx';
 import { CalendarDays, CalendarPlus, ChevronLeft, FileText, MapPin, Radio, ScrollText, Users } from 'lucide-react';
 import { AgendaEditor } from '@/components/session/agenda-editor';
 import { StartSessionButtonClient } from '@/components/session/start-session-button';
+import { loadPeople, loadTasks, plDate } from '@/lib/tasks';
+import { TaskList } from '@/components/tasks/tasks';
 import { DeleteTrialButton } from '@/components/session/delete-trial-button';
 import { CreateResolutionButton } from '@/components/session/create-resolution-button';
 import { getOrgContext } from '@/lib/org';
@@ -67,6 +69,13 @@ export default async function SessionDetailPage({
   const showProtocol = canManage || ctx.role === 'secretary' || ['protocol_pending', 'closed', 'archived'].includes(session.status);
   const status = STATUS[session.status as SessionStatus];
   const upcoming = session.status === 'scheduled' || session.status === 'draft';
+
+  // Before and during a real sitting: what is still to be done from earlier ones.
+  const canManageTasks = ctx.role === 'admin' || ctx.role === 'chair';
+  const showTasks = (upcoming || isLive) && !session.trial_seats && session.term_id === ctx.termId;
+  const [openTasks, taskPeople] = showTasks
+    ? await Promise.all([loadTasks(supabase, ctx.termId, { openOnly: true }), canManageTasks ? loadPeople(supabase, ctx.termId) : []])
+    : [[], []];
 
   // Voting members = councillors (chair, protokolant, KR, SKW, admins hold no seat).
   const rosterRows = (roster as unknown as { id: string; role: string; profile: { full_name: string; email: string } | null }[]) ?? [];
@@ -171,6 +180,13 @@ export default async function SessionDetailPage({
           canManageMaterials={canManage} canEditVoting={canManage && (upcoming || isLive)}
           orgId={ctx.org.id} myMandateId={ctx.mandateId} canReview={ctx.role === 'auditor' && (upcoming || isLive)} />
       </section>
+
+      {openTasks.length > 0 && (
+        <section className="mt-8">
+          <h2 className="mb-2.5 text-[13px] font-medium uppercase tracking-wide text-zinc-500">Sprawy do rozliczenia</h2>
+          <TaskList org={org} tasks={openTasks} people={taskPeople} canManage={canManageTasks} myMandateId={ctx.mandateId} today={plDate()} />
+        </section>
+      )}
 
       {/* Resolutions from passed votes */}
       {!trial && (passedVotes?.length ?? 0) > 0 && (

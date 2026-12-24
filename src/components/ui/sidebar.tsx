@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { clsx } from 'clsx';
-import { BarChart3, CalendarDays, ClipboardCheck, FileText, ShieldCheck, Settings, UserRound, Vote } from 'lucide-react';
+import { BarChart3, CalendarDays, ClipboardCheck, FileText, ListChecks, ShieldCheck, Settings, UserRound, Vote } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { signOutDevice } from '@/lib/push-client';
 import { subscribeTopic } from '@/lib/realtime';
@@ -20,11 +20,14 @@ type NavItem = {
   roles: Role[] | null;
   /** Shown in the desktop rail only (the phone tab bar is capped at 5). */
   desktopOnly?: boolean;
+  /** Left out of the phone tab bar for these roles (their five are taken). */
+  desktopOnlyFor?: Role[];
 };
 
 const NAV_ITEMS: NavItem[] = [
   { module: 'sessions', path: 'sessions', label: 'Posiedzenia', short: 'Posiedzenia', icon: CalendarDays, roles: null },
   { module: 'resolutions', path: 'resolutions', label: 'Uchwały', short: 'Uchwały', icon: FileText, roles: null },
+  { module: 'sessions', path: 'tasks', label: 'Sprawy', short: 'Sprawy', icon: ListChecks, roles: null, desktopOnlyFor: ['admin', 'auditor'] },
   { module: 'sessions', path: 'polls', label: 'Ankiety', short: 'Ankiety', icon: Vote, roles: null, desktopOnly: true },
   { module: 'sessions', path: 'stats', label: 'Frekwencja', short: 'Frekwencja', icon: BarChart3, roles: null, desktopOnly: true },
   // Komisja Rewizyjna approves the agenda (migration 048).
@@ -158,7 +161,7 @@ function Badge({ n, className }: { n?: number; className?: string }) {
 function MobileTabBar({ orgSlug, role, modules, liveId, badges }: Pick<SidebarProps, 'orgSlug' | 'role' | 'modules' | 'badges'> & { liveId: string | null }) {
   const pathname = usePathname();
   const items = [
-    ...visibleNav(modules, role).filter((i) => !i.desktopOnly),
+    ...visibleNav(modules, role).filter((i) => !i.desktopOnly && !i.desktopOnlyFor?.includes(role as Role)),
     { module: null, path: 'profile', label: 'Profil', short: 'Profil', icon: UserRound, roles: null } as NavItem,
   ];
 

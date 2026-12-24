@@ -36,6 +36,12 @@ export default async function DashboardLayout({
     reviewCount = count ?? 0;
   }
 
+  // Open tasks this person is responsible for (migration 055).
+  const { count: taskCount } = ctx.mandateId
+    ? await supabase.from('tasks').select('id', { count: 'exact', head: true })
+      .eq('assignee_mandate_id', ctx.mandateId).neq('status', 'done')
+    : { count: 0 };
+
   return (
     <AppShell
       accent={ctx.org.accent_color}
@@ -47,7 +53,7 @@ export default async function DashboardLayout({
       role={ctx.role}
       modules={ctx.org.enabled_modules}
       orgs={orgs}
-      badges={{ review: reviewCount }}
+      badges={{ review: reviewCount, tasks: taskCount ?? 0 }}
     >
       {children}
     </AppShell>

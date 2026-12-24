@@ -10,7 +10,7 @@ create or replace function mfa_enforced() returns boolean language sql immutable
 do $$
 declare
   v_term uuid; v_organ uuid; v_org uuid; v_old uuid; p uuid[]; m uuid[]; oldm uuid;
-  s uuid[] := '{}'; v uuid[] := '{}'; x uuid; y uuid; cand uuid; pend uuid; appr uuid; f1 uuid; f2 uuid; sa uuid; trial uuid; i int;
+  s uuid[] := '{}'; v uuid[] := '{}'; x uuid; y uuid; cand uuid; pend uuid; appr uuid; f1 uuid; f2 uuid; sa uuid; trial uuid; tk uuid; oldt uuid; i int;
 begin
   select t.id, t.organ_id, o.org_id into v_term, v_organ, v_org
   from terms t join organs o on o.id = t.organ_id where t.is_active limit 1;
@@ -20,8 +20,8 @@ begin
     where mm.term_id = v_term and mm.is_active and mm.role = 'member'
       and not exists (select 1 from platform_admins a where a.profile_id = mm.profile_id)
     and not exists (select 1 from auth.mfa_factors f where f.user_id = mm.profile_id)
-    order by mm.id limit 8) q;
-  if coalesce(array_length(p, 1), 0) < 8 then raise exception 'test needs 8 active members without 2FA'; end if;
+    order by mm.id limit 9) q;
+  if coalesce(array_length(p, 1), 0) < 9 then raise exception 'test needs 9 active members without 2FA'; end if;
 
   -- Sittings: 1 open vote, 2 secret vote, 3 election, 4 circular. Person 6 chairs the first.
   for i in 1..4 loop
@@ -129,6 +129,29 @@ begin
   (93, 'trial: gone', 'rows=0', p[6], format('select 1 from sessions where id=%L', trial)),
   (94, 'real sitting: still there', 'ok', p[6], format('select 1 from sessions where id=%L', s[1]));
 
+  -- Tasks: person 1 is responsible, person 9 is the term's chair, person 2 chairs another term.
+  update mandates set role = 'chair' where id = m[9];
+  insert into tasks (term_id, title, assignee_mandate_id, due_on) values (v_term, 'probe', m[1], current_date) returning id into tk;
+  insert into tasks (term_id, title) values (v_old, 'probe old') returning id into oldt;
+  insert into push_events (event, target_id) values ('task_today', tk);
+
+  insert into cases (n, step, expected, uid, q) values
+  (100, 'task: councillor reads', 'ok', p[5], format('select 1 from tasks where id=%L', tk)),
+  (101, 'task: inactive mandate reads', 'rows=0', p[4], format('select 1 from tasks where id=%L', tk)),
+  (102, 'task: another term''s task', 'rows=0', p[5], format('select 1 from tasks where id=%L', oldt)),
+  (103, 'task: councillor adds', 'row-level security', p[5], format('insert into tasks(term_id,title) values(%L,''x'')', v_term)),
+  (104, 'task: responsible person moves the deadline', 'rows=0', p[1], format('update tasks set due_on=due_on+30 where id=%L', tk)),
+  (105, 'task: chair of another term edits', 'rows=0', p[2], format('update tasks set title=''x'' where id=%L', tk)),
+  (106, 'task: someone else sets the status', 'not_authorized', p[5], format('select set_task_status(%L,''done'',null)', tk)),
+  (107, 'task: inactive mandate sets the status', 'not_authorized', p[4], format('select set_task_status(%L,''done'',null)', tk)),
+  (108, 'task: chair of another term sets the status', 'not_authorized', p[2], format('select set_task_status(%L,''done'',null)', tk)),
+  (109, 'task: responsible person sets the status', 'ok', p[1], format('select set_task_status(%L,''done'','' sent '')', tk)),
+  (110, 'task: done with date and note', 'ok', p[1], format('select 1 from tasks where id=%L and status=''done'' and done_at is not null and status_note=''sent''', tk)),
+  (111, 'task: chair adds', 'ok', p[9], format('insert into tasks(term_id,title,assignee_mandate_id) values(%L,''x'',%L)', v_term, m[2])),
+  (112, 'task: person with a revoked mandate', 'task_other_term', p[9], format('insert into tasks(term_id,title,assignee_mandate_id) values(%L,''x'',%L)', v_term, m[4])),
+  (113, 'task: person from another term', 'task_other_term', p[9], format('insert into tasks(term_id,title,assignee_mandate_id) values(%L,''x'',%L)', v_term, oldm)),
+  (114, 'task: chair moves the deadline', 'ok', p[9], format('update tasks set due_on=due_on+30 where id=%L', tk));
+
   insert into cases (n, step, expected, uid, aal, q) values
   (60, '2FA: KR without it must enroll', 'ok', p[7], 'aal1', 'select 1 where mfa_status()=''enroll'''),
   (61, '2FA: KR without it reads nothing', 'rows=0', p[7], 'aal1', format('select 1 from sessions where id=%L', s[1])),
@@ -171,6 +194,10 @@ from (select coalesce(string_agg(a.action || ' ' || a.metadata, ', ' order by a.
 insert into probe_out
 select 95, 'audit: the deleted trial leaves one entry', '1', count(*)::text, count(*) = 1
 from audit_log where action = 'session.trial_deleted' and metadata->>'item' = 'Próba: rehearsal' and created_at = now();
+
+insert into probe_out
+select 115, 'task: a new deadline allows new reminders', '0', count(*)::text, count(*) = 0
+from push_events e join tasks t on t.id = e.target_id where t.title = 'probe';
 
 select * from probe_out order by n;
 rollback;

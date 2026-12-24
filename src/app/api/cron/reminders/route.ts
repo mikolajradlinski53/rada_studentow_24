@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { pushConfigured, sendPush } from '@/lib/push-server';
 import { plRelativeDay, plTime } from '@/lib/dates';
+import { plDate } from '@/lib/tasks';
 
 export const runtime = 'nodejs';
 
@@ -67,5 +68,29 @@ export async function GET(request: Request) {
     report.push({ session: s.id, kind, sent });
   }
 
-  return NextResponse.json({ checked: sessions?.length ?? 0, sent: report, closedCircular });
+  // Tasks (migration 055): the day before, on the day, and once when overdue.
+  const today = plDate();
+  const { data: tasks, error: tasksError } = await admin
+    .from('tasks')
+    .select('id, title, due_on, assignee:mandates!inner(profile_id, is_active), term:terms!inner(is_active, organ:organs(org:organizations(slug)))')
+    .neq('status', 'done').lte('due_on', plDate(1)).eq('assignee.is_active', true).eq('term.is_active', true);
+  if (tasksError) return NextResponse.json({ error: tasksError.message, sent: report }, { status: 500 });
+
+  const taskReport: { task: string; kind: string; sent: number }[] = [];
+  for (const t of (tasks ?? []) as unknown as { id: string; title: string; due_on: string; assignee: { profile_id: string }; term: { organ: { org: { slug: string } } } }[]) {
+    const [kind, title] = t.due_on < today ? ['task_overdue', 'Sprawa po terminie']
+      : t.due_on === today ? ['task_today', 'Dziś mija termin sprawy'] : ['task_tomorrow', 'Jutro mija termin sprawy'];
+    const { data: subs } = await admin.from('push_subscriptions').select('endpoint, p256dh, auth').eq('profile_id', t.assignee.profile_id);
+    if (!subs?.length) continue;
+    const { data: claimed } = await admin
+      .from('push_events')
+      .upsert({ event: kind, target_id: t.id }, { onConflict: 'event,target_id', ignoreDuplicates: true })
+      .select('event');
+    if (!claimed?.length) continue;
+    const { sent, gone } = await sendPush(subs, { title, body: t.title, url: `/${t.term.organ.org.slug}/tasks`, tag: `task-${t.id}` }, 12 * 3600);
+    if (gone.length) await admin.from('push_subscriptions').delete().in('endpoint', gone);
+    taskReport.push({ task: t.id, kind, sent });
+  }
+
+  return NextResponse.json({ checked: sessions?.length ?? 0, sent: report, tasks: taskReport, closedCircular });
 }
