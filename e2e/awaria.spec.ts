@@ -112,6 +112,10 @@ test('20 telefonów i zrywająca się sieć', async ({ browser, baseURL }) => {
     await phones[0].page.reload();
     await expect(done(phones[0].page)).toBeVisible();
     await expect(yes(phones[0].page)).toHaveCount(0);
+    // The log says who voted, never how. The phone that lost the answer didn't get to report it.
+    const { data: open } = await db.from('votes').select('id').eq('session_id', id).single();
+    const logged = async () => (await db.from('audit_log').select('id', { count: 'exact', head: true }).eq('action', 'ballot.cast').eq('target_id', open!.id)).count;
+    await expect.poll(logged).toBe(19);
   });
 
   await test.step('Rzutnik bez sieci w chwili zamknięcia sam pokazuje wynik', async () => {

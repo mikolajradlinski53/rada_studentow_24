@@ -126,7 +126,7 @@ export function ElectionActive({
     if (!error) { navigator.vibrate?.(40); onVoted(); }
     onChanged(); // also after an error: the ballot may have arrived, only the answer got lost
     if (failed(error, error?.message?.includes('vote_not_open') ? 'Wybory zostały już zamknięte.' : error?.message?.includes('mfa_required') ? 'Najpierw potwierdź logowanie kodem z telefonu. Odśwież stronę.' : error?.message?.includes('not_checked_in') ? 'Głosować mogą tylko osoby obecne. Potwierdź obecność albo poproś prowadzącego o wpisanie na listę.' : error?.message?.includes('duplicate') ? 'Twój głos był już oddany.' : 'Nie udało się oddać głosu.')) return;
-    void supabase.rpc('log_audit', { p_action: 'ballot.cast', p_target_type: 'vote', p_target_id: vote.id, p_metadata: { vote_type: 'secret' } });
+    supabase.rpc('log_audit', { p_action: 'ballot.cast', p_target_type: 'vote', p_target_id: vote.id, p_metadata: { vote_type: 'secret' } }).then(); // sent only once then() is called
   };
 
   const close = async () => {

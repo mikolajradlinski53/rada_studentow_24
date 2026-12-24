@@ -177,7 +177,7 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
     navigator.vibrate?.(40);
     markMyBallot(choice); // the server accepted it - show 'Głos oddany' now
     // Records participation only (never the choice) — keeps secret votes anonymous. Not awaited.
-    void supabase.rpc('log_audit', { p_action: 'ballot.cast', p_target_type: 'vote', p_target_id: activeVote.id, p_metadata: { vote_type: activeVote.vote_type } });
+    supabase.rpc('log_audit', { p_action: 'ballot.cast', p_target_type: 'vote', p_target_id: activeVote.id, p_metadata: { vote_type: activeVote.vote_type } }).then(); // sent only once then() is called
     void refetch();
     return true;
   };
