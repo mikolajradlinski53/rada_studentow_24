@@ -42,7 +42,11 @@ test('petycja od wysłania do odpowiedzi', async ({ browser, baseURL }) => {
   });
 
   await test.step('Radny nie ma dostępu do kolejki, przewodnicząca publikuje', async () => {
-    expect((await member.goto(`/${SLUG}/petitions`))?.status()).toBe(404);
+    // Streamed behind loading.tsx, so the status is 200: check what really arrives.
+    await member.goto(`/${SLUG}/petitions`);
+    await expect(member.getByText('This page could not be found.')).toBeVisible();
+    const received = await (await member.request.get(`/${SLUG}/petitions`)).text();
+    for (const secret of [TITLE, 'student-probny']) expect(received).not.toContain(secret);
     await chair.reload();
     await chair.getByRole('link', { name: /Petycje/ }).first().click();
     const card = chair.getByRole('article', { name: TITLE });
