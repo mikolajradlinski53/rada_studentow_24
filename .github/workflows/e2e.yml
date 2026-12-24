@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenariusz: [posiedzenie, awaria, tryb-probny, sprawy]
+        scenariusz: [posiedzenie, awaria, tryb-probny, sprawy, word]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

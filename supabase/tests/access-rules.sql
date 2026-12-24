@@ -152,6 +152,19 @@ begin
   (113, 'task: person from another term', 'task_other_term', p[9], format('insert into tasks(term_id,title,assignee_mandate_id) values(%L,''x'',%L)', v_term, oldm)),
   (114, 'task: chair moves the deadline', 'ok', p[9], format('update tasks set due_on=due_on+30 where id=%L', tk));
 
+  -- The organisation's Word template, and one of another organisation.
+  insert into storage.objects (bucket_id, name) values
+    ('templates', format('%s/probe.docx', v_org)), ('templates', format('%s/probe.docx', v_old));
+  insert into cases (n, step, expected, uid, q) values
+  (120, 'template: councillor reads', 'ok', p[5], format('select 1 from storage.objects where bucket_id=''templates'' and name=''%s/probe.docx''', v_org)),
+  (121, 'template: inactive mandate reads', 'rows=0', p[4], format('select 1 from storage.objects where bucket_id=''templates'' and name=''%s/probe.docx''', v_org)),
+  (122, 'template: of another organisation', 'rows=0', p[5], format('select 1 from storage.objects where bucket_id=''templates'' and name=''%s/probe.docx''', v_old)),
+  (123, 'template: councillor uploads', 'row-level security', p[5], format('insert into storage.objects(bucket_id,name) values(''templates'',''%s/x.docx'')', v_org)),
+  (124, 'template: chair uploads', 'row-level security', p[9], format('insert into storage.objects(bucket_id,name) values(''templates'',''%s/x.docx'')', v_org)),
+  (125, 'template: chair replaces', 'rows=0', p[9], format('update storage.objects set metadata=''{}'' where bucket_id=''templates'' and name=''%s/probe.docx''', v_org));
+  insert into cases (n, step, expected, uid, aal, q) values
+  (126, 'template: superadmin uploads', 'ok', sa, 'aal2', format('insert into storage.objects(bucket_id,name) values(''templates'',''%s/x.docx'')', v_org));
+
   insert into cases (n, step, expected, uid, aal, q) values
   (60, '2FA: KR without it must enroll', 'ok', p[7], 'aal1', 'select 1 where mfa_status()=''enroll'''),
   (61, '2FA: KR without it reads nothing', 'rows=0', p[7], 'aal1', format('select 1 from sessions where id=%L', s[1])),

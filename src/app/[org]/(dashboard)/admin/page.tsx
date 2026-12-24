@@ -6,6 +6,8 @@ import { createServerSupabase } from '@/lib/supabase/server';
 import { AdminClient, type Member, type Pending } from './admin-client';
 import { BrandingSection } from './branding-section';
 import { OrganSection } from './organ-section';
+import { TemplateSection } from './template-section';
+import { plLong } from '@/lib/dates';
 
 const TABS = [
   { key: 'dostep', label: 'Dostęp' },
@@ -66,10 +68,12 @@ async function AccessTab({ org, ctx, supabase }: { org: string; ctx: Ctx; supaba
 }
 
 async function OrgTab({ org, ctx, supabase }: { org: string; ctx: Ctx; supabase: Sb }) {
-  const [{ data: organ }, { data: term }] = await Promise.all([
+  const [{ data: organ }, { data: term }, { data: templates }] = await Promise.all([
     supabase.from('organs').select('name, short_name, total_seats, resolution_pattern').eq('id', ctx.organId).maybeSingle(),
     supabase.from('terms').select('label, starts_at, ends_at').eq('id', ctx.termId).maybeSingle(),
+    supabase.storage.from('templates').list(ctx.org.id),
   ]);
+  const template = templates?.find((f) => f.name === 'uchwala.docx');
   return (
     <div className="space-y-10">
       <div>
@@ -96,6 +100,9 @@ async function OrgTab({ org, ctx, supabase }: { org: string; ctx: Ctx; supabase:
           termEnds: term?.ends_at ?? '',
         }}
       />
+      {ctx.org.enabled_modules.includes('resolutions') && (
+        <TemplateSection slug={org} orgId={ctx.org.id} uploadedAt={template?.updated_at ? plLong(new Date(template.updated_at)) : null} />
+      )}
     </div>
   );
 }

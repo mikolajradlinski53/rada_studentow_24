@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
 import { pl } from 'date-fns/locale';
 import { clsx } from 'clsx';
-import { Check, ChevronDown, ChevronLeft, FileDown, Languages, Sparkles } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, FileDown, FileText, Languages, Sparkles } from 'lucide-react';
 import type { ResolutionStatus } from '@/types/database';
 import { runAi, runAiStream } from '@/lib/ai';
 import { saveResolution, revokeResolution } from '../actions';
@@ -131,10 +131,16 @@ export function ResolutionEditor({
             {signedAt && signerName && <><br />Podpisał(a): {signerName}, {format(new Date(signedAt), 'd MMMM yyyy', { locale: pl })}</>}
           </p>
         </div>
-        <Link href={`/${org}/resolutions/${id}/print`} target="_blank"
-          className="press flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-zinc-700 px-3.5 text-sm font-medium text-zinc-200 hover:border-zinc-500">
-          <FileDown className="h-4 w-4" /> PDF
-        </Link>
+        <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+          <a href={`/api/resolutions/${id}/docx`}
+            className="press flex h-10 items-center gap-1.5 rounded-xl border border-zinc-700 px-3.5 text-sm font-medium text-zinc-200 hover:border-zinc-500">
+            <FileText className="h-4 w-4" /> Word
+          </a>
+          <Link href={`/${org}/resolutions/${id}/print`} target="_blank"
+            className="press flex h-10 items-center gap-1.5 rounded-xl border border-zinc-700 px-3.5 text-sm font-medium text-zinc-200 hover:border-zinc-500">
+            <FileDown className="h-4 w-4" /> PDF
+          </Link>
+        </div>
       </div>
 
       {error && <p role="alert" className="mb-4 rounded-xl border border-red-900/60 bg-red-950/30 px-3.5 py-2.5 text-sm text-red-300">{error}</p>}
