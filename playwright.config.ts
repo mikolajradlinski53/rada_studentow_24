@@ -20,6 +20,7 @@ export default defineConfig({
     timezoneId: 'Europe/Warsaw',
     serviceWorkers: 'block',
     actionTimeout: 15_000,
+    navigationTimeout: 30_000,
     trace: 'retain-on-failure',
   },
   webServer: { command: 'npx next start -p 3000', url: 'http://localhost:3000/login', reuseExistingServer: false },
