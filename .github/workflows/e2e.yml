@@ -31,10 +31,10 @@ jobs:
       - run: npm ci
       - name: Baza i przeglądarka
         run: |
+          # Supabase's ports lie in the range Linux hands to outgoing connections: keep a download from taking one.
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
           npx playwright install --with-deps chromium & browser=$!
-          start() { npx supabase start -x studio,imgproxy,edge-runtime,logflare,vector,mailpit,postgres-meta,supavisor; }
-          # Docker on the runner sometimes fails to give the database its port. Tests themselves are never retried.
-          start || { npx supabase stop --no-backup; sleep 5; start; }
+          npx supabase start -x studio,imgproxy,edge-runtime,logflare,vector,mailpit,postgres-meta,supavisor
           wait $browser
       - name: Adres i klucze lokalnej bazy
         run: |
