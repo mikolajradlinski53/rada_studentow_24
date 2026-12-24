@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { ShieldCheck } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { electionNote, electionOutcome } from '@/lib/election';
+import type { ElectionRule } from '@/types/database';
 import { subscribeTopic } from '@/lib/realtime';
 import { useWakeLock } from '@/lib/use-wake-lock';
 import { failed } from '@/lib/notify';
@@ -14,7 +16,7 @@ import { SignOutButton } from './sign-out-button';
 type Result = NonNullable<Vote['result']>;
 type PendingVote = {
   id: string; title: string; question: string | null; vote_kind: Vote['vote_kind']; vote_type: Vote['vote_type'];
-  cast: number; seats: number;
+  cast: number; seats: number; election_rule?: ElectionRule;
   result: { votes_for: number; votes_against: number; votes_abstain: number; total_eligible: number; result: Result } | null;
   candidates: { id: string; name: string; votes: number }[] | null;
 };
@@ -139,7 +141,8 @@ export function ScrutinyPanel({ sessionId, email }: { sessionId: string; email: 
 
       {pending.map((v) => {
         const labels = choiceLabels(v.vote_kind);
-        const electedIds = new Set((v.candidates ?? []).filter((c) => c.votes > 0).slice(0, v.seats).map((c) => c.id));
+        const outcome = electionOutcome(v.candidates ?? [], v.seats, v.cast, v.election_rule);
+        const { electedIds } = outcome;
         return (
           <div key={v.id} className="rounded-2xl border border-amber-700/70 bg-amber-950/20 p-4 sm:p-5">
             <div className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wide text-amber-300">
@@ -159,6 +162,7 @@ export function ScrutinyPanel({ sessionId, email }: { sessionId: string; email: 
                     <span className="tabular-nums text-zinc-300">{c.votes}</span>
                   </div>
                 ))}
+                {outcome.left > 0 && <p className="pt-1 text-[13px] text-zinc-400">{electionNote(outcome, v.election_rule)}</p>}
               </div>
             ) : v.result ? (
               <div className="mt-3 rounded-xl bg-zinc-900/70 p-3.5 ring-1 ring-zinc-800">

@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { clsx } from 'clsx';
 import { Check, Coffee, Maximize, Mic, Minimize, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { useLiveSession, castCount, fetchElectionResults } from '@/lib/use-live-session';
+import { electionNote } from '@/lib/election';
+import { useLiveSession, castCount, fetchElectionResults, outcomeOf } from '@/lib/use-live-session';
 import { choiceLabels, resultLabel } from '@/components/session/tally';
 import { NamedBreakdown, PendingAnnouncement } from '@/components/session/vote-result';
 import { useCountdown } from '@/components/session/break-banner';
@@ -235,6 +236,7 @@ export function ProjectorView({ sessionId }: { sessionId: string }) {
                 </div>
               ))}
             </div>
+            {shownElection.length > 0 && <p className="mt-8 text-2xl text-zinc-300">{electionNote(outcomeOf(lastResult, shownElection), lastResult.election_rule)}</p>}
           </div>
         ) : lastResult ? (
           <div className="text-center">

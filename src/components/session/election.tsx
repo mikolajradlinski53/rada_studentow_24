@@ -4,18 +4,23 @@ import { useEffect, useState } from 'react';
 import { clsx } from 'clsx';
 import { createClient } from '@/lib/supabase/client';
 import { failed } from '@/lib/notify';
-import { fetchElectionResults } from '@/lib/use-live-session';
+import { electionNote, electionRuleLabel } from '@/lib/election';
+import { fetchElectionResults, outcomeOf } from '@/lib/use-live-session';
 import { broadcastPush } from '@/lib/push-client';
-import type { AgendaItem, Vote, VoteCandidate, Mandate, ElectionResult, BallotChoice } from '@/types/database';
+import type { AgendaItem, Vote, VoteCandidate, Mandate, ElectionResult, BallotChoice, ElectionRule } from '@/types/database';
 
 const now = () => new Date().toISOString();
 
-/** Chair: open an election on an agenda item (enter candidates + seats). */
-export function ElectionOpener({ sessionId, item, onOpened }: { sessionId: string; item: AgendaItem; onOpened?: () => void }) {
+/** Chair: open an election on an agenda item (candidates, seats, rule); `again` = another round, filled in from the last one. */
+export function ElectionOpener({ sessionId, item, onOpened, again }: {
+  sessionId: string; item: AgendaItem; onOpened?: () => void;
+  again?: { round: number; names: string[]; seats: number; rule: ElectionRule };
+}) {
   const supabase = createClient();
   const [open, setOpen] = useState(false);
-  const [text, setText] = useState('');
-  const [seats, setSeats] = useState(1);
+  const [text, setText] = useState(again?.names.join('\n') ?? '');
+  const [seats, setSeats] = useState(again?.seats ?? 1);
+  const [rule, setRule] = useState<ElectionRule>(again?.rule ?? 'plurality');
   const [busy, setBusy] = useState(false);
 
   const start = async () => {
@@ -25,10 +30,11 @@ export function ElectionOpener({ sessionId, item, onOpened }: { sessionId: strin
     const { data: vote, error: ve } = await supabase.from('votes').insert({
       session_id: sessionId,
       agenda_item_id: item.id,
-      title: `Wybory: ${item.title}`,
+      title: `Wybory: ${item.title}${again ? ` (${again.round}. tura)` : ''}`,
       vote_type: 'secret',
       vote_kind: 'election',
       seats,
+      election_rule: rule,
       status: 'open',
       opened_at: now(),
     }).select('id').single();
@@ -43,26 +49,34 @@ export function ElectionOpener({ sessionId, item, onOpened }: { sessionId: strin
       broadcastPush('vote_opened', vote.id); // after candidates exist, so the tap lands on a full ballot
       onOpened?.(); // the item becomes the current one, so the chair can end it later
     }
-    setBusy(false); setOpen(false); setText('');
+    setBusy(false); setOpen(false); setText(again?.names.join('\n') ?? '');
   };
 
   if (!open) {
     return (
       <button onClick={() => setOpen(true)}
         className="press h-9 rounded-xl px-3 text-[13px] font-medium bg-amber-600 text-white hover:bg-amber-500 transition-colors">
-        Otwórz wybory
+        {again ? `${again.round}. tura` : 'Otwórz wybory'}
       </button>
     );
   }
 
   return (
     <div className="mt-2 w-full space-y-2 rounded-2xl border border-zinc-700 bg-zinc-900 p-3">
-      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4}
+      <textarea value={text} aria-label="Kandydaci" onChange={(e) => setText(e.target.value)} rows={4}
         placeholder={'Kandydaci, jeden w wierszu:\nJan Kowalski\nAnna Nowak'}
         className="w-full rounded-xl border border-zinc-700 bg-zinc-800/80 px-3 py-2.5 text-[15px] leading-relaxed text-zinc-100 placeholder-zinc-600 focus:border-indigo-500 focus:outline-none" />
+      <div role="radiogroup" aria-label="Kto wygrywa" className="grid gap-1 rounded-xl bg-zinc-950/60 p-1 ring-1 ring-zinc-800 sm:grid-cols-2">
+        {([['plurality', 'Najwięcej głosów'], ['absolute', 'Ponad połowa głosów']] as const).map(([k, name]) => (
+          <button key={k} type="button" role="radio" aria-checked={rule === k} onClick={() => setRule(k)}
+            className={clsx('h-10 rounded-lg text-[14px] font-medium transition-colors', rule === k ? 'bg-zinc-700/80 text-zinc-50 shadow-sm' : 'text-zinc-400 hover:text-zinc-200')}>
+            {name}
+          </button>
+        ))}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
-        <label className="text-xs text-zinc-400">Miejsca do obsadzenia</label>
-        <input type="number" min={1} max={20} value={seats} onChange={(e) => setSeats(Math.max(1, Number(e.target.value)))}
+        <label htmlFor={`seats-${item.id}`} className="text-xs text-zinc-400">Miejsca do obsadzenia</label>
+        <input id={`seats-${item.id}`} type="number" min={1} max={20} value={seats} onChange={(e) => setSeats(Math.max(1, Number(e.target.value)))}
           className="w-16 h-11 rounded-xl border border-zinc-700 bg-zinc-800/80 px-3 text-[15px] text-zinc-100 focus:border-indigo-500 focus:outline-none" />
         <button onClick={start} disabled={busy}
           className="press h-11 rounded-xl bg-amber-600 px-4 text-[15px] font-semibold text-white hover:bg-amber-500 disabled:opacity-50 transition-colors">
@@ -125,7 +139,8 @@ export function ElectionActive({
         </div>
         <span className="shrink-0 whitespace-nowrap text-[13px] tabular-nums text-zinc-400">{vote.secret_cast_count} / {presentCount} głosów</span>
       </div>
-      <p className="mb-4 text-base font-medium text-zinc-100">{vote.title}</p>
+      <p className="text-base font-medium text-zinc-100">{vote.title}</p>
+      <p className="mb-4 mt-0.5 text-[13px] text-zinc-400">Zasada: {electionRuleLabel(vote.election_rule)}.</p>
 
       {isCheckedIn && !myBallot ? (
         <div className="space-y-3">
@@ -166,12 +181,19 @@ export function ElectionActive({
 }
 
 /** Closed election — per-candidate results with elected badges. */
-export function ElectionResultRow({ vote }: { vote: Vote }) {
+export function ElectionResultRow({ vote, runoff }: {
+  vote: Vote;
+  /** Chair, latest election of the item: offers the next round while seats are free. */
+  runoff?: { sessionId: string; item: AgendaItem; round: number };
+}) {
   const supabase = createClient();
   const [results, setResults] = useState<ElectionResult[]>([]);
   useEffect(() => {
     fetchElectionResults(supabase, vote).then(setResults);
   }, [vote, supabase]);
+
+  const outcome = results.length ? outcomeOf(vote, results) : null;
+  const note = outcome && electionNote(outcome, vote.election_rule);
 
   return (
     <div className="mt-2 space-y-1 pl-7">
@@ -183,6 +205,13 @@ export function ElectionResultRow({ vote }: { vote: Vote }) {
           <span className="tabular-nums text-zinc-500">{r.count}</span>
         </div>
       ))}
+      {note && <p className="pt-1 text-[13px] text-zinc-400">{note}</p>}
+      {runoff && outcome && outcome.left > 0 && (
+        <div className="pt-1.5">
+          <ElectionOpener sessionId={runoff.sessionId} item={runoff.item}
+            again={{ round: runoff.round, names: outcome.next.map((r) => r.name), seats: outcome.left, rule: vote.election_rule ?? 'plurality' }} />
+        </div>
+      )}
     </div>
   );
 }

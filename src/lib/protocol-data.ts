@@ -1,5 +1,6 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { electionNote, electionOutcome, electionRuleLabel } from '@/lib/election';
 import { isVotingRole } from '@/lib/roles';
 import { titleFromVote } from '@/lib/resolution';
 import type { ProtocolData, ProtocolItem, ProtocolVote } from '@/lib/protocol';
@@ -32,7 +33,7 @@ export async function loadProtocolData(supabase: SupabaseClient, sessionId: stri
     supabase.from('agenda_items').select('id, position, title, item_type, discussion_notes, started_at, ended_at')
       .eq('session_id', sessionId).eq('approval_status', 'approved').order('position'), // KR-approved agenda only (048)
     supabase.from('votes')
-      .select('id, agenda_item_id, floor_request_id, title, question, vote_type, vote_kind, seats, secret_cast_count, deciding_vote, result, votes_for, votes_against, votes_abstain')
+      .select('id, agenda_item_id, floor_request_id, title, question, vote_type, vote_kind, seats, election_rule, secret_cast_count, deciding_vote, result, votes_for, votes_against, votes_abstain')
       .eq('session_id', sessionId).eq('status', 'closed').order('closed_at'),
     supabase.from('floor_requests')
       .select('id, kind, status, formal_type, minutes, called_at, mandate:mandates(profile:profiles(full_name))')
@@ -53,9 +54,14 @@ export async function loadProtocolData(supabase: SupabaseClient, sessionId: stri
         supabase.rpc('election_results', { p_vote_id: v.id }),
       ]);
       const byId = new Map(((counts as { candidate_id: string; votes: number }[]) ?? []).map((r) => [r.candidate_id, r.votes]));
-      const ranked = (cands ?? []).map((c) => ({ name: c.name as string, votes: byId.get(c.id) ?? 0 })).sort((a, b) => b.votes - a.votes);
+      const rows = (cands ?? []).map((c) => ({ id: c.id as string, name: c.name as string, votes: byId.get(c.id) ?? 0 }));
       const seats = v.seats ?? 1;
-      entry.election = { seats, cast: v.secret_cast_count ?? 0, candidates: ranked.map((c, i) => ({ ...c, elected: i < seats && c.votes > 0 })) };
+      const cast = v.secret_cast_count ?? 0;
+      const o = electionOutcome(rows, seats, cast, v.election_rule);
+      entry.election = {
+        seats, cast, rule: electionRuleLabel(v.election_rule), note: electionNote(o, v.election_rule),
+        candidates: o.ranked.map((c) => ({ name: c.name, votes: c.votes, elected: o.electedIds.has(c.id) })),
+      };
     } else if (v.vote_type === 'open') {
       const { data: ballots } = await supabase
         .from('ballots').select('choice, mandate:mandates(profile:profiles(full_name))').eq('vote_id', v.id);

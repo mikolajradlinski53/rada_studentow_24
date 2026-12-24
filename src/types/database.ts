@@ -182,6 +182,9 @@ export interface SessionScrutineer {
   created_at: string;
 }
 
+/** Who wins an election (migration 057): most votes, or more than half of the ballots as well. */
+export type ElectionRule = 'plurality' | 'absolute';
+
 export interface Vote {
   id: string;
   agenda_item_id: string | null;
@@ -190,6 +193,7 @@ export interface Vote {
   vote_type: VoteType;
   vote_kind: VoteKind;
   seats: number;
+  election_rule?: ElectionRule;
   threshold: VoteThreshold;
   status: VoteStatus;
   opened_at: string | null;

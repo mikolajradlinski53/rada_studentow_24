@@ -10,7 +10,7 @@ create or replace function mfa_enforced() returns boolean language sql immutable
 do $$
 declare
   v_term uuid; v_organ uuid; v_org uuid; v_old uuid; p uuid[]; m uuid[]; oldm uuid;
-  s uuid[] := '{}'; v uuid[] := '{}'; x uuid; y uuid; cand uuid; pend uuid; appr uuid; f1 uuid; f2 uuid; sa uuid; trial uuid; tk uuid; oldt uuid; i int;
+  s uuid[] := '{}'; v uuid[] := '{}'; x uuid; y uuid; cand uuid; pend uuid; appr uuid; f1 uuid; f2 uuid; sa uuid; trial uuid; tk uuid; oldt uuid; st uuid; i int;
 begin
   select t.id, t.organ_id, o.org_id into v_term, v_organ, v_org
   from terms t join organs o on o.id = t.organ_id where t.is_active limit 1;
@@ -151,6 +151,18 @@ begin
   (112, 'task: person with a revoked mandate', 'task_other_term', p[9], format('insert into tasks(term_id,title,assignee_mandate_id) values(%L,''x'',%L)', v_term, m[4])),
   (113, 'task: person from another term', 'task_other_term', p[9], format('insert into tasks(term_id,title,assignee_mandate_id) values(%L,''x'',%L)', v_term, oldm)),
   (114, 'task: chair moves the deadline', 'ok', p[9], format('update tasks set due_on=due_on+30 where id=%L', tk));
+
+  -- A public stream with an unannounced result and an agenda item the KR hasn't approved.
+  insert into sessions (organ_id, term_id, title, scheduled_at, status, stream_url)
+  values (v_organ, v_term, 'probe stream', now(), 'in_progress', 'https://youtu.be/aaaaaaaaaaa') returning id into st;
+  insert into agenda_items (session_id, position, title) values (st, 1, 'probe hidden') returning id into x;
+  update agenda_items set approval_status = 'pending', status = 'in_progress' where id = x;
+  insert into votes (session_id, title, status, result, results_announced_at) values
+    (st, 'probe public', 'closed', 'passed', now()), (st, 'probe unannounced', 'closed', 'rejected', null);
+  insert into cases (n, step, expected, uid, q) values
+  (130, 'election: chair changes the rule', 'vote_results_read_only', p[6], format('update votes set election_rule=''absolute'' where id=%L', v[1])),
+  (131, 'stream state: none without a stream', 'ok', p[6], format('select 1 where broadcast_state(%L) is null', s[1])),
+  (132, 'stream state: only what is public', 'ok', p[5], format('select 1 where broadcast_state(%L)#>>''{result,title}''=''probe public'' and broadcast_state(%L)::text not like ''%%unannounced%%'' and broadcast_state(%L)::text not like ''%%hidden%%''', st, st, st));
 
   -- The organisation's Word template, and one of another organisation.
   insert into storage.objects (bucket_id, name) values

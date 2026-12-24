@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/client';
 import { isVotingRole } from '@/lib/roles';
+import { electionOutcome } from '@/lib/election';
 import { subscribeTopic } from '@/lib/realtime';
 import type {
   Session, AgendaItem, Vote, Attendance, Mandate, Profile, FloorRequest,
@@ -41,8 +42,11 @@ export interface LiveSessionData {
   markMyBallot: (choice: BallotChoice) => void;
 }
 
+export const outcomeOf = (vote: Vote, rows: Pick<ElectionResult, 'candidate' | 'count'>[]) => electionOutcome(
+  rows.map((r) => ({ id: r.candidate.id, name: r.candidate.name, votes: r.count })), vote.seats, vote.secret_cast_count, vote.election_rule);
+
 /**
- * Per-candidate results of a CLOSED election (top `seats` marked elected).
+ * Per-candidate results of a CLOSED election (who won: lib/election).
  * Counts come from election_results(): per-voter choices aren't stored at all
  * (migration 027), and nothing is released while the election is open.
  */
@@ -55,7 +59,7 @@ export async function fetchElectionResults(supabase: SupabaseClient, vote: Vote)
   const ranked = ((cands as VoteCandidate[]) ?? [])
     .map((c) => ({ candidate: c, count: byId.get(c.id) ?? 0 }))
     .sort((a, b) => b.count - a.count);
-  const electedIds = new Set(ranked.slice(0, vote.seats).filter((r) => r.count > 0).map((r) => r.candidate.id));
+  const { electedIds } = outcomeOf(vote, ranked);
   return ranked.map((r) => ({ ...r, elected: electedIds.has(r.candidate.id) }));
 }
 

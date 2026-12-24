@@ -461,7 +461,8 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
                 <AgendaMaterials itemId={item.id} sessionId={sessionId} canEdit={false} />
                 <AgendaComments itemId={item.id} myMandateId={myMandate?.id} canModerate={isChair} />
               </div>
-              <VoteResults votes={closedVotes.filter((v) => v.agenda_item_id === item.id)} />
+              <VoteResults votes={closedVotes.filter((v) => v.agenda_item_id === item.id)}
+                runoff={isChair && !activeVote && session.status === 'in_progress' && item.status !== 'completed' ? { sessionId, item } : undefined} />
             </div>
           ))}
         </div>
@@ -473,8 +474,9 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
 }
 
 // Closed votes for an agenda item
-function VoteResults({ votes }: { votes: Vote[] }) {
+function VoteResults({ votes, runoff }: { votes: Vote[]; runoff?: { sessionId: string; item: AgendaItem } }) {
   if (!votes.length) return null;
+  const elections = votes.filter((v) => v.vote_kind === 'election'); // newest first
   return (
     <div className="mt-2 space-y-1.5">
       {votes.map((v) => !v.results_announced_at ? (
@@ -482,7 +484,7 @@ function VoteResults({ votes }: { votes: Vote[] }) {
       ) : v.vote_kind === 'election' ? (
         <div key={v.id}>
           <div className="pl-7 text-xs font-medium text-amber-300">Wynik wyborów ({v.secret_cast_count} głosów)</div>
-          <ElectionResultRow vote={v} />
+          <ElectionResultRow vote={v} runoff={runoff && v.id === elections[0].id ? { ...runoff, round: elections.length + 1 } : undefined} />
         </div>
       ) : (
         <div key={v.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs pl-7">

@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { clsx } from 'clsx';
 import { ChevronDown, ShieldCheck } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { fetchNamedBallots, fetchElectionResults, type NamedBallot } from '@/lib/use-live-session';
+import { electionNote } from '@/lib/election';
+import { fetchNamedBallots, fetchElectionResults, outcomeOf, type NamedBallot } from '@/lib/use-live-session';
 import { failed } from '@/lib/notify';
 import { TallyBar, RESULT_TONE, resultLabel, choiceLabels } from '@/components/session/tally';
 import type { BallotChoice, ElectionResult, Vote } from '@/types/database';
@@ -206,6 +207,7 @@ export function PendingAnnouncement({ vote, isAuditor, size = 'sm' }: { vote: Vo
                   <span className="tabular-nums text-zinc-400">{r.count}</span>
                 </div>
               ))}
+              {pending?.voteId === vote.id && <p className="text-[13px] text-zinc-400">{electionNote(outcomeOf(vote, pending.election), vote.election_rule)}</p>}
             </div>
           ) : row ? (
             <div className="rounded-xl bg-zinc-900/60 p-3 ring-1 ring-zinc-800 text-[14px] tabular-nums text-zinc-200">

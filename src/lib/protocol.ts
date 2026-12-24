@@ -16,7 +16,7 @@ export interface ProtocolVote {
   abstain: number;
   voters?: { for: string[]; against: string[]; abstain: string[] };
   /** Elections: per-candidate counts instead of za/przeciw. */
-  election?: { seats: number; cast: number; candidates: { name: string; votes: number; elected: boolean }[] };
+  election?: { seats: number; cast: number; rule: string; note: string | null; candidates: { name: string; votes: number; elected: boolean }[] };
 }
 
 export interface ProtocolItem {
@@ -64,9 +64,9 @@ export function voteLines(v: ProtocolVote, heading?: string): string[] {
   const L: string[] = [];
   if (v.election) {
     const e = v.election;
-    L.push(`**${heading ?? 'Wybory'}** (tajne, ${e.seats === 1 ? '1 miejsce' : `miejsc: ${e.seats}`}), oddano głosów: ${e.cast}`);
+    L.push(`**${heading ?? 'Wybory'}** (tajne, ${e.seats === 1 ? '1 miejsce' : `miejsc: ${e.seats}`}, ${e.rule}), oddano głosów: ${e.cast}`);
     e.candidates.forEach((c) => L.push(`- ${c.name}: ${c.votes}${c.elected ? ' — **wybrany/a**' : ''}`));
-    if (!e.candidates.some((c) => c.elected)) L.push('_Nikt nie został wybrany._');
+    if (e.note) L.push(`_${e.note}_`);
     return L;
   }
   const opinion = v.voteKind === 'opinion';
