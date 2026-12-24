@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { clsx } from 'clsx';
-import { Check, Clock, ListPlus, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Clock, ListPlus, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { failed } from '@/lib/notify';
 import { broadcastPush } from '@/lib/push-client';
@@ -75,6 +75,7 @@ export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMateri
       ? { ...i, approval_status: approve ? 'approved' : 'rejected', approval_note: note } : i)));
     broadcastPush('agenda_reviewed', item.id);
   };
+  const [editing, setEditing] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newType, setNewType] = useState<AgendaItemType>('discussion');
@@ -84,12 +85,12 @@ export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMateri
   const [saving, setSaving] = useState(false);
 
   const handleAdd = async () => {
-    if (!newTitle.trim()) return;
+    if (!newTitle.trim() || saving) return;
     setSaving(true);
     const { data, error } = await createClient()
       .from('agenda_items')
       .insert({
-        session_id: sessionId, position: items.length + 1, title: newTitle.trim(), item_type: newType,
+        session_id: sessionId, position: Math.max(0, ...items.map((i) => i.position)) + 1, title: newTitle.trim(), item_type: newType,
         vote_type: VOTED.includes(newType) ? newVoteType : null,
         vote_question: VOTED.includes(newType) ? newQuestion.trim() || null : null,
         // The draft members vote on; it becomes § 1 of the resolution (migration 045).
@@ -137,7 +138,36 @@ export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMateri
     if (!confirm(`Usunąć punkt „${item.title}” z porządku obrad?`)) return;
     const { error } = await createClient().from('agenda_items').delete().eq('id', item.id);
     if (failed(error, 'Nie udało się usunąć punktu.')) return;
-    setItems(items.filter((i) => i.id !== item.id));
+    const rest = items.filter((i) => i.id !== item.id);
+    setItems(rest);
+    if (rest.length) await saveOrder(rest); // the numbers close up, also in the protocol
+  };
+
+  const saveOrder = async (next: AgendaItem[]) => {
+    const { error } = await createClient().rpc('order_agenda', { p_session_id: sessionId, p_item_ids: next.map((i) => i.id) });
+    if (failed(error, error?.message?.includes('agenda_changed_meanwhile')
+      ? 'Ktoś w tym czasie zmienił porządek obrad. Odśwież stronę.' : 'Nie udało się zapisać kolejności.')) return;
+    setItems(next.map((i, n) => ({ ...i, position: n + 1 })));
+  };
+
+  const move = async (idx: number, by: 1 | -1) => {
+    const next = [...items];
+    [next[idx], next[idx + by]] = [next[idx + by], next[idx]];
+    setSaving(true);
+    await saveOrder(next);
+    setSaving(false);
+  };
+
+  const saveItem = async (item: AgendaItem, title: string, type: AgendaItemType) => {
+    if (title === item.title && type === item.item_type) { setEditing(null); return; }
+    setSaving(true);
+    const { data, error } = await createClient().from('agenda_items')
+      .update({ title, item_type: type, vote_type: VOTED.includes(type) ? item.vote_type ?? 'open' : null })
+      .eq('id', item.id).select().single();
+    setSaving(false);
+    if (failed(error, 'Nie udało się zapisać punktu.')) return;
+    if (data) applyRow(data);
+    setEditing(null);
   };
 
   if (!items.length && !canEdit) {
@@ -158,7 +188,10 @@ export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMateri
             {numberFromPosition ? item.position : idx + 1}
           </span>
           <div className="min-w-0 flex-1">
-            <div className="text-[15px] leading-snug text-zinc-100">{item.title}</div>
+            {editing === item.id ? (
+              <ItemEditor item={item} first={idx === 0} last={idx === items.length - 1} busy={saving}
+                onMove={(by) => move(idx, by)} onSave={(title, type) => saveItem(item, title, type)} onCancel={() => setEditing(null)} />
+            ) : <div className="text-[15px] leading-snug text-zinc-100 [overflow-wrap:anywhere]">{item.title}</div>}
             <Approval item={item} canReview={canReview} busy={reviewing === item.id} onReview={(ok) => review(item, ok)} />
             {item.description && !(canEditVoting && VOTED.includes(item.item_type)) && (
               <p className="mt-1 whitespace-pre-line text-[13px] leading-relaxed text-zinc-500">{item.description}</p>
@@ -183,13 +216,20 @@ export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMateri
             <AgendaComments itemId={item.id} myMandateId={myMandateId} canModerate={canManageMaterials} />
           </div>
           {canEdit && (
-            <button
-              onClick={() => handleRemove(item)}
-              aria-label={`Usuń punkt ${idx + 1}`}
-              className="press -mr-2 -mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-zinc-500 hover:bg-red-950/30 hover:text-red-400"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
+            <div className="-mr-2 -mt-1 flex shrink-0 flex-col">
+              <button onClick={() => setEditing(editing === item.id ? null : item.id)} aria-expanded={editing === item.id}
+                aria-label={`Popraw lub przesuń punkt ${idx + 1}`}
+                className="press flex h-10 w-10 items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-800/60 hover:text-zinc-200">
+                <Pencil className="h-4 w-4" />
+              </button>
+              <button
+                onClick={() => handleRemove(item)}
+                aria-label={`Usuń punkt ${idx + 1}`}
+                className="press flex h-10 w-10 items-center justify-center rounded-xl text-zinc-500 hover:bg-red-950/30 hover:text-red-400"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
           )}
         </div>
       ))}
@@ -208,20 +248,7 @@ export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMateri
               onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
               className="h-12 w-full rounded-xl border border-zinc-700 bg-zinc-800/80 px-4 text-[16px] text-zinc-100 placeholder-zinc-600 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30"
             />
-            <div role="radiogroup" aria-label="Rodzaj punktu" className="flex flex-wrap gap-1.5">
-              {(Object.entries(ITEM_TYPE_LABELS) as [AgendaItemType, string][]).map(([value, label]) => (
-                <button
-                  key={value}
-                  role="radio"
-                  aria-checked={newType === value}
-                  onClick={() => setNewType(value)}
-                  className={clsx('press h-9 rounded-full px-3.5 text-[13px] font-medium',
-                    newType === value ? 'bg-indigo-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200')}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <TypePicker value={newType} onChange={setNewType} />
             {newType === 'resolution' && <SimilarResolutions title={newTitle} />}
             {VOTED.includes(newType) && <VoteTypePicker value={newVoteType} onChange={setNewVoteType} />}
             {VOTED.includes(newType) && (
@@ -268,8 +295,46 @@ export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMateri
   );
 }
 
-/** Jawne / tajne, announced with the agenda. 
-ull = not set yet (chosen when opening). */
+function TypePicker({ value, onChange }: { value: AgendaItemType; onChange: (t: AgendaItemType) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Rodzaj punktu" className="flex flex-wrap gap-1.5">
+      {(Object.entries(ITEM_TYPE_LABELS) as [AgendaItemType, string][]).map(([t, label]) => (
+        <button key={t} type="button" role="radio" aria-checked={value === t} onClick={() => onChange(t)}
+          className={clsx('press h-9 rounded-full px-3.5 text-[13px] font-medium',
+            value === t ? 'bg-indigo-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200')}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Title, kind and place of an item. A new title or kind goes back to the KR, a new place doesn't. */
+function ItemEditor({ item, first, last, busy, onMove, onSave, onCancel }: {
+  item: AgendaItem; first: boolean; last: boolean; busy: boolean;
+  onMove: (by: 1 | -1) => void; onSave: (title: string, type: AgendaItemType) => void; onCancel: () => void;
+}) {
+  const [title, setTitle] = useState(item.title);
+  const [type, setType] = useState(item.item_type);
+  const small = 'press flex h-10 items-center justify-center gap-1.5 rounded-xl border border-zinc-700 px-3 text-[14px] text-zinc-200 hover:border-zinc-500 disabled:opacity-40';
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (title.trim() && !busy) onSave(title.trim(), type); }} className="mb-3 space-y-3">
+      <label htmlFor={`title-${item.id}`} className="sr-only">Tytuł punktu</label>
+      <textarea id={`title-${item.id}`} rows={2} value={title} onChange={(e) => setTitle(e.target.value.replace(/\n/g, ' '))} autoFocus
+        className="w-full rounded-xl border border-zinc-700 bg-zinc-800/80 px-3 py-2 text-[16px] leading-snug text-zinc-100 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30" />
+      <TypePicker value={type} onChange={setType} />
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => onMove(-1)} disabled={busy || first} className={small}><ArrowUp className="h-4 w-4" /> Wyżej</button>
+        <button type="button" onClick={() => onMove(1)} disabled={busy || last} className={small}><ArrowDown className="h-4 w-4" /> Niżej</button>
+        <button type="button" onClick={onCancel} className={small}>Zamknij</button>
+        <button type="submit" disabled={busy || !title.trim()}
+          className="press h-10 rounded-xl bg-indigo-600 text-[14px] font-semibold text-white hover:bg-indigo-500 disabled:opacity-40">{busy ? 'Zapisywanie…' : 'Zapisz'}</button>
+      </div>
+    </form>
+  );
+}
+
+/** Jawne / tajne, announced with the agenda. null = not set yet (chosen when opening). */
 function VoteTypePicker({ value, onChange }: { value: VoteType | null; onChange: (v: VoteType) => void }) {
   return (
     <div role="radiogroup" aria-label="Rodzaj głosowania" className="mt-2 inline-grid grid-cols-2 rounded-xl bg-zinc-950/60 p-1 ring-1 ring-zinc-800">
