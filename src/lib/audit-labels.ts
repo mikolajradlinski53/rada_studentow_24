@@ -17,6 +17,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'attendance.checked_in': 'Potwierdzono obecność',
   'member.password_issued': 'Wydano hasło tymczasowe',
   'member.mfa_reset': 'Zresetowano logowanie dwuetapowe',
+  'member.mfa_backup_used': 'Zalogowano się kodem zapasowym',
   'org.organ_updated': 'Zmieniono dane organu',
   'org.created': 'Założono organizację',
   'protocol.generated': 'Wygenerowano protokół',

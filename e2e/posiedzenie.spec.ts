@@ -29,6 +29,7 @@ test('posiedzenie od zaproszenia do zamknięcia', async ({ browser, baseURL }) =
     const secret = await kr.locator('p.font-mono').innerText();
     await shot(kr, '01-kr-wlaczanie-2fa');
     await kr.locator('#mfa-code').fill(totp(secret));
+    await kr.getByRole('button', { name: 'Kod zapisany, dalej' }).click();
     await kr.waitForURL(`**/${SLUG}/sessions`);
 
     kr = await device('KR, drugie urządzenie');

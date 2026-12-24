@@ -22,7 +22,9 @@ export default async function ProfilePage({ params }: { params: Promise<{ org: s
   const { data: { user } } = await supabase.auth.getUser();
   const { data: profile } = await supabase
     .from('profiles').select('full_name, email').eq('id', user?.id ?? '').maybeSingle();
-  const [orgs, { data: mfaRole }] = await Promise.all([getMyOrgs(), supabase.rpc('mfa_role')]);
+  const [orgs, { data: mfaRole }, { data: hasBackup }] = await Promise.all([
+    getMyOrgs(), supabase.rpc('mfa_role'), supabase.rpc('has_mfa_backup_code'),
+  ]);
   const factorId = user?.factors?.find((f) => f.factor_type === 'totp' && f.status === 'verified')?.id ?? null;
 
   return (
@@ -59,7 +61,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ org: s
 
       <section className="space-y-3">
         <h2 className="text-sm font-medium text-zinc-400">Logowanie dwuetapowe</h2>
-        <MfaSettings factorId={factorId} required={mfaRole === true} />
+        <MfaSettings factorId={factorId} required={mfaRole === true} hasBackup={hasBackup === true} />
       </section>
 
       {ctx.isSuperadmin && (

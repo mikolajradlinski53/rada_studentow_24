@@ -73,7 +73,12 @@ nie przepuści (albo odwrotnie: baza przepuści, czego UI nie pokazuje).
 8. **Drugi składnik logowania (migracja 052).** Funkcje pomocnicze zwracają fałsz,
    dopóki sesja nie potwierdzi kodu (`mfa_ok()`). Reguła, która sprawdza `mandates`
    bezpośrednio, musi dołożyć `mfa_ok()` sama. Obowiązek dla superadminów, adminów
-   i KR włącza `mfa_enforced()`.
+   i KR włącza `mfa_enforced()`. Kod zapasowy (migracja 058) nie omija tej zasady:
+   usuwa zgubiony telefon, a role z obowiązkiem muszą od razu podłączyć nowy.
+
+9. **Co widać bez logowania.** Transmisję zasila wyłącznie `broadcast_state()`
+   (migracja 057): bieżący punkt, mówca i wynik już ogłoszony, tylko dla posiedzeń
+   z linkiem do transmisji. Nowe pole dopisz tam świadomie, bo zobaczy je każdy.
 
 ## Jak sprawdzić nową regułę
 

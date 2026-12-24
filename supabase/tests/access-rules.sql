@@ -189,7 +189,19 @@ begin
   (68, '2FA: councillor who has it owes the code', 'ok', p[8], 'aal1', 'select 1 where mfa_status()=''verify'''),
   (69, '2FA: ... reads nothing before the code', 'rows=0', p[8], 'aal1', format('select 1 from sessions where id=%L', s[1])),
   (70, '2FA: ... cannot vote before the code', 'mfa_required', p[8], 'aal1', format('select cast_ballot(%L,%L,''for'')', v[1], m[8])),
-  (71, '2FA: ... votes after the code', 'ok', p[8], 'aal2', format('select cast_ballot(%L,%L,''for'')', v[1], m[8]));
+  (71, '2FA: ... votes after the code', 'ok', p[8], 'aal2', format('select cast_ballot(%L,%L,''for'')', v[1], m[8])),
+  (133, 'backup code: not before the 2FA code', 'mfa_required', p[8], 'aal1', 'select create_mfa_backup_code()'),
+  (134, 'backup code: created after it', 'ok', p[8], 'aal2', 'select 1 where set_config(''probe.code'', create_mfa_backup_code(), true) ~ ''^([2-9A-Z]{4}-){3}[2-9A-Z]{4}$'''),
+  (135, 'backup code: table is closed', 'permission denied', p[8], 'aal2', 'select 1 from mfa_backup_codes'),
+  (136, 'backup code: five misses', 'ok', p[8], 'aal1', 'select 1 from (select string_agg(use_mfa_backup_code(''X''), '','') a from generate_series(1,5)) q where a = ''invalid,invalid,invalid,invalid,invalid'''),
+  (137, 'backup code: then even the right one waits', 'ok', p[8], 'aal1', 'select 1 where use_mfa_backup_code(current_setting(''probe.code'')) = ''locked'''),
+  (138, 'backup code: someone without 2FA uses it', 'mfa_not_pending', p[1], 'aal1', 'select use_mfa_backup_code(current_setting(''probe.code''))'),
+  (139, 'backup code: a new one', 'ok', p[8], 'aal2', 'select 1 where set_config(''probe.new'', create_mfa_backup_code(), true) <> '''''),
+  (140, 'backup code: the old one is dead', 'ok', p[8], 'aal1', 'select 1 where use_mfa_backup_code(current_setting(''probe.code'')) = ''invalid'''),
+  (141, 'backup code: works in lower case, without dashes', 'ok', p[8], 'aal1', 'select 1 where use_mfa_backup_code(lower(replace(current_setting(''probe.new''), ''-'', '' ''))) = ''ok'''),
+  (142, 'backup code: the password is enough now', 'ok', p[8], 'aal1', format('select 1 from sessions where id=%L', s[1])),
+  (143, 'backup code: used up', 'mfa_not_pending', p[8], 'aal1', 'select use_mfa_backup_code(current_setting(''probe.new''))'),
+  (144, 'backup code: gone with the factor', 'ok', p[8], 'aal1', 'select 1 where not has_mfa_backup_code()');
 end $$;
 
 set local role authenticated;
@@ -223,6 +235,10 @@ from audit_log where action = 'session.trial_deleted' and metadata->>'item' = 'P
 insert into probe_out
 select 115, 'task: a new deadline allows new reminders', '0', count(*)::text, count(*) = 0
 from push_events e join tasks t on t.id = e.target_id where t.title = 'probe';
+
+insert into probe_out
+select 145, 'backup code: its use is in the log once', '1', count(*)::text, count(*) = 1
+from audit_log where action = 'member.mfa_backup_used' and created_at = now();
 
 select * from probe_out order by n;
 rollback;
