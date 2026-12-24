@@ -1,3 +1,9 @@
+/** One stray tap must not cut a vote short: asks when some of those present haven't voted. */
+export function confirmEarlyEnd(vote: { secret_cast_count: number }, present: number): boolean {
+  const cast = vote.secret_cast_count ?? 0;
+  return cast >= present || confirm(`Zagłosowało ${cast} z ${present} obecnych. Zakończyć mimo to?`);
+}
+
 /**
  * Supabase writes return { error } instead of throwing - an unchecked failure
  * leaves the user with "I tapped and nothing happened". Use on every write:

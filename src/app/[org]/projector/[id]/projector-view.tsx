@@ -46,7 +46,7 @@ function useIdle(ms: number) {
 }
 
 export function ProjectorView({ sessionId }: { sessionId: string }) {
-  const { loading, session, agendaItems: allItems, attendance, activeVote, closedVotes, openVoterIds, quorum, presentCount, candidates, floorRequests } =
+  const { loading, offline, session, agendaItems: allItems, attendance, activeVote, closedVotes, openVoterIds, quorum, presentCount, candidates, floorRequests } =
     useLiveSession(sessionId);
   const supabase = createClient();
   // The chair's projector session can read items the KR hasn't approved yet (migration 048).
@@ -81,7 +81,7 @@ export function ProjectorView({ sessionId }: { sessionId: string }) {
   if (loading || !session) {
     return (
       <div className="theme-fixed flex min-h-dvh items-center justify-center bg-zinc-950 text-2xl text-zinc-600">
-        {loading ? 'Ładowanie…' : 'Brak posiedzenia'}
+        {loading ? 'Ładowanie…' : offline ? 'Brak połączenia, próbujemy ponownie…' : 'Brak posiedzenia'}
       </div>
     );
   }
@@ -122,7 +122,7 @@ export function ProjectorView({ sessionId }: { sessionId: string }) {
                 <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" /> Na żywo
               </div>
             ) : (
-              <div className="text-sm font-medium uppercase tracking-[0.2em] text-zinc-500">{upcoming ? 'Przed rozpoczęciem' : 'Zakończone'}</div>
+              <div className="text-sm font-medium uppercase tracking-[0.2em] text-zinc-500">{upcoming ? 'Przed rozpoczęciem' : session.status === 'cancelled' ? 'Odwołane' : 'Zakończone'}</div>
             )}
             <h1 className="truncate text-3xl font-semibold tracking-tight">{session.title}</h1>
           </div>

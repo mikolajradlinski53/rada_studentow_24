@@ -16,6 +16,8 @@ export type AttendanceWithMandate = Attendance & { mandate: MandateWithProfile }
 
 export interface LiveSessionData {
   loading: boolean;
+  /** The last refresh failed: what is shown may be old, another try is on its way. */
+  offline: boolean;
   session: Session | null;
   agendaItems: AgendaItem[];
   attendance: AttendanceWithMandate[];
@@ -95,6 +97,7 @@ export function useLiveSession(sessionId: string): LiveSessionData {
   const [floorRequests, setFloorRequests] = useState<FloorRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
+  const [failures, setFailures] = useState(0);
 
   const supabase = createClient();
 
@@ -118,9 +121,7 @@ export function useLiveSession(sessionId: string): LiveSessionData {
     const started = Date.now();
 
     // Wave 1: the live state of the sitting.
-    const [
-      { data: sess }, { data: items }, { data: att }, { data: q }, { data: fr }, { data: vote }, { data: closed },
-    ] = await Promise.all([
+    const wave1 = await Promise.all([
       supabase.from('sessions').select('*').eq('id', sessionId).maybeSingle(),
       supabase.from('agenda_items').select('*').eq('session_id', sessionId).order('position'),
       supabase.from('attendance').select('*, mandate:mandates(*, profile:profiles(*))').eq('session_id', sessionId),
@@ -130,6 +131,15 @@ export function useLiveSession(sessionId: string): LiveSessionData {
       supabase.from('votes').select('*').eq('session_id', sessionId).eq('status', 'open').limit(1).maybeSingle(),
       supabase.from('votes').select('*').eq('session_id', sessionId).eq('status', 'closed').order('closed_at', { ascending: false }),
     ]);
+    // A failed request comes back as { data: null }, which must not pass for "no vote
+    // is open" or "no such sitting": keep what is on the screen and try again.
+    const lost = (rs: { error?: unknown }[]) => {
+      if (!rs.some((r) => r.error)) return false;
+      if (mine === seq.current) { setFailures((n) => n + 1); setLoading(false); }
+      return true;
+    };
+    if (lost(wave1)) return;
+    const [{ data: sess }, { data: items }, { data: att }, { data: q }, { data: fr }, { data: vote }, { data: closed }] = wave1;
     const openVote = vote as Vote | null;
     const termId = (sess as Session | null)?.term_id;
 
@@ -141,16 +151,18 @@ export function useLiveSession(sessionId: string): LiveSessionData {
         // Scoped to this sitting's term (a person can hold mandates in several orgs/terms).
         uid
           ? supabase.from('mandates').select('*').eq('profile_id', uid).eq('term_id', termId).eq('is_active', true).limit(1).maybeSingle()
-          : Promise.resolve({ data: null }),
+          : Promise.resolve({ data: null, error: null }),
         supabase.from('mandates').select('*, profile:profiles(*)').eq('term_id', termId).eq('is_active', true),
         supabase.rpc('is_platform_admin'),
       ]);
-      stable.current = {
-        at: Date.now(),
-        mandate: (mandateRes.data as Mandate | null) ?? null,
-        roster: (rosterRes.data as MandateWithProfile[]) ?? [],
-        pa: paRes.data === true,
-      };
+      if (![mandateRes, rosterRes, paRes].some((r) => r.error)) {
+        stable.current = {
+          at: Date.now(),
+          mandate: (mandateRes.data as Mandate | null) ?? null,
+          roster: (rosterRes.data as MandateWithProfile[]) ?? [],
+          pa: paRes.data === true,
+        };
+      } else if (!stable.current && lost([mandateRes, rosterRes, paRes])) return; // an older copy is good enough
     }
     const mandate = stable.current?.mandate ?? null;
 
@@ -159,22 +171,25 @@ export function useLiveSession(sessionId: string): LiveSessionData {
       // Who has voted in an OPEN vote. Choices stay hidden until close (RLS).
       openVote?.vote_type === 'open'
         ? supabase.rpc('open_vote_voters', { p_vote_id: openVote.id })
-        : Promise.resolve({ data: [] }),
+        : Promise.resolve({ data: [], error: null }),
       openVote?.vote_kind === 'election'
         ? supabase.from('vote_candidates').select('*').eq('vote_id', openVote.id).order('position')
-        : Promise.resolve({ data: [] }),
+        : Promise.resolve({ data: [], error: null }),
     ]);
+    if (lost([votersRes, candsRes])) return;
 
     // Wave 3: have I already voted?
     let ballot: BallotChoice | null = null;
     if (openVote && mandate) {
       if (openVote.vote_type === 'open') {
-        const { data } = await supabase.from('ballots').select('choice')
+        const { data, error } = await supabase.from('ballots').select('choice')
           .eq('vote_id', openVote.id).eq('mandate_id', mandate.id).limit(1).maybeSingle();
+        if (lost([{ error }])) return;
         ballot = (data?.choice as BallotChoice) ?? null;
       } else {
-        const { data } = await supabase.from('secret_ballot_receipts').select('id')
+        const { data, error } = await supabase.from('secret_ballot_receipts').select('id')
           .eq('vote_id', openVote.id).eq('mandate_id', mandate.id).limit(1).maybeSingle();
+        if (lost([{ error }])) return;
         ballot = data ? 'for' : null;
       }
     }
@@ -194,6 +209,7 @@ export function useLiveSession(sessionId: string): LiveSessionData {
     if (candAt.current <= started) setCandidates((candsRes.data as VoteCandidate[]) ?? []);
     setMyBallot(ballot);
     setLoading(false);
+    setFailures(0);
   }, [sessionId, supabase]);
 
   // Initial load. Scheduled (not called inline) so the effect body itself never sets state.
@@ -201,6 +217,13 @@ export function useLiveSession(sessionId: string): LiveSessionData {
     const t = setTimeout(() => { void refetch(); }, 0);
     return () => clearTimeout(t);
   }, [refetch]);
+
+  // Weak wi-fi: 1 s, 2 s, 4 s... up to 15 s between tries, phones spread out.
+  useEffect(() => {
+    if (!failures) return;
+    const t = setTimeout(() => { void refetch(); }, Math.min(15_000, 500 * 2 ** failures) + Math.random() * 1000);
+    return () => clearTimeout(t);
+  }, [failures, refetch]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -271,7 +294,7 @@ export function useLiveSession(sessionId: string): LiveSessionData {
   ).length;
 
   return {
-    loading, session, agendaItems, attendance, activeVote, closedVotes, openVoterIds,
+    loading, offline: failures > 0, session, agendaItems, attendance, activeVote, closedVotes, openVoterIds,
     myMandate, myBallot, quorum, presentCount, roster, candidates, floorRequests, isPlatformAdmin, refetch,
     markMyBallot: (choice: BallotChoice) => { seq.current++; setMyBallot(choice); },
   };
@@ -284,10 +307,11 @@ export function castCount(vote: Vote | null): number {
 
 export type NamedBallot = { choice: BallotChoice; name: string };
 
-/** Who voted how in a CLOSED open vote (RLS releases the rows at close). */
-export async function fetchNamedBallots(supabase: SupabaseClient, voteId: string): Promise<NamedBallot[]> {
-  const { data } = await supabase
+/** Who voted how in a CLOSED open vote (RLS releases the rows at close); null = couldn't load. */
+export async function fetchNamedBallots(supabase: SupabaseClient, voteId: string): Promise<NamedBallot[] | null> {
+  const { data, error } = await supabase
     .from('ballots').select('choice, mandate:mandates(profile:profiles(full_name))').eq('vote_id', voteId);
+  if (error) return null;
   type Row = { choice: BallotChoice; mandate: { profile: { full_name: string | null } | null } | null };
   return ((data as unknown as Row[]) ?? [])
     .map((r) => ({ choice: r.choice, name: r.mandate?.profile?.full_name ?? '-' }))

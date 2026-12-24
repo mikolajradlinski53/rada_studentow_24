@@ -127,5 +127,39 @@ test('20 telefonów i zrywająca się sieć', async ({ browser, baseURL }) => {
   const { data: vote } = await db.from('votes').select('id, votes_for, votes_against, result').eq('session_id', id).single();
   const { count } = await db.from('ballots').select('id', { count: 'exact', head: true }).eq('vote_id', vote!.id);
   expect({ ...vote, id: undefined, count }).toEqual({ id: undefined, votes_for: 15, votes_against: 5, result: 'passed', count: 20 });
-  expect(problems.filter((x) => !x.includes('Nie udało się oddać głosu'))).toEqual([]);
+
+  await test.step('Baza chwilowo nie odpowiada: komunikat zamiast pustej strony', async () => {
+    const { page } = phones[0];
+    await page.route('**/rest/v1/**', (r) => r.abort());
+    await page.reload();
+    await expect(page.getByText('Brak połączenia')).toBeVisible({ timeout: 30_000 });
+    await page.screenshot({ path: test.info().outputPath('brak-polaczenia.png') });
+    await page.unroute('**/rest/v1/**');
+    await expect(page.getByText('Jesteś obecny/a')).toBeVisible({ timeout: 30_000 }); // on its own
+    await expect(page.getByText('Brak połączenia')).toHaveCount(0);
+  });
+
+  await test.step('Głosy w chwili zamykania: przyjęty głos zawsze jest w wyniku', async () => {
+    const added = await db.from('agenda_items').insert({ session_id: id, position: 2, title: 'Regulamin', item_type: 'resolution', vote_type: 'open' });
+    expect(added.error).toBeNull();
+    // The first item has its result: vote on the new one.
+    await chair.getByText('Regulamin').first().waitFor();
+    await chair.getByRole('button', { name: 'Głosuj jawnie' }).last().click();
+    await Promise.all(phones.map(({ page }) => yes(page).click({ timeout: 30_000 })));
+    await Promise.all([
+      ...phones.map(({ page }) => page.getByRole('button', { name: 'Potwierdzam' }).click().catch(() => {})), // may close first
+      chair.getByRole('button', { name: 'Zakończ głosowanie' }).click(),
+    ]);
+    const second = async () => (await db.from('votes').select('id, status, votes_for, secret_cast_count').eq('session_id', id).neq('id', vote!.id).single()).data!;
+    await expect.poll(async () => (await second()).status).toBe('closed');
+    await chair.waitForTimeout(2000); // late requests are refused, not counted
+    const v = await second();
+    const cast = await db.from('ballots').select('id', { count: 'exact', head: true }).eq('vote_id', v.id);
+    console.log(`Głosy przyjęte przed zamknięciem: ${cast.count} z 20`);
+    expect(v.votes_for).toBe(cast.count);
+    expect(v.secret_cast_count).toBe(cast.count);
+  });
+
+  const expected = ['Nie udało się oddać głosu', 'Głosowanie zostało już zamknięte'];
+  expect(problems.filter((x) => !expected.some((e) => x.includes(e)))).toEqual([]);
 });

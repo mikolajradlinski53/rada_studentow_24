@@ -22,8 +22,9 @@ export async function enactMotion(
     const { data: cur } = await supabase.from('floor_requests')
       .select('id, extra_seconds').eq('session_id', sessionId).eq('status', 'speaking').maybeSingle();
     if (cur) {
-      await supabase.from('floor_requests')
+      const { error } = await supabase.from('floor_requests')
         .update({ extra_seconds: Math.min(3600, (cur.extra_seconds ?? 0) + r.minutes * 60) }).eq('id', cur.id);
+      if (failed(error, 'Nie udało się przedłużyć czasu.')) return;
     }
   }
   const { error } = await supabase.from('floor_requests').update({ status: 'done' }).eq('id', r.id);

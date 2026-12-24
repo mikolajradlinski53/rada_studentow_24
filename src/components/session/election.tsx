@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { clsx } from 'clsx';
 import { createClient } from '@/lib/supabase/client';
-import { failed } from '@/lib/notify';
+import { confirmEarlyEnd, failed } from '@/lib/notify';
 import { electionNote, electionRuleLabel } from '@/lib/election';
 import { fetchElectionResults, outcomeOf } from '@/lib/use-live-session';
 import { broadcastPush } from '@/lib/push-client';
@@ -38,7 +38,7 @@ export function ElectionOpener({ sessionId, item, onOpened, again }: {
       status: 'open',
       opened_at: now(),
     }).select('id').single();
-    if (failed(ve, ve?.message?.includes('vote_type_mismatch') ? 'Ten punkt ma ustalony inny rodzaj głosowania.' : 'Nie udało się otworzyć wyborów.')) { setBusy(false); return; }
+    if (failed(ve, ve?.message?.includes('vote_type_mismatch') ? 'Ten punkt ma ustalony inny rodzaj głosowania.' : ve?.message?.includes('votes_one_open') ? 'Trwa już inne głosowanie.' : 'Nie udało się otworzyć wyborów.')) { setBusy(false); return; }
 
     if (vote) {
       const { error: ce } = await supabase.from('vote_candidates').insert(
@@ -90,7 +90,7 @@ export function ElectionOpener({ sessionId, item, onOpened, again }: {
 
 /** Active election card — members pick a candidate; chair closes. Anonymous. */
 export function ElectionActive({
-  vote, candidates, myMandate, myBallot, isCheckedIn, isChair, presentCount,
+  vote, candidates, myMandate, myBallot, isCheckedIn, isChair, presentCount, onVoted, onChanged,
 }: {
   vote: Vote;
   candidates: VoteCandidate[];
@@ -99,8 +99,12 @@ export function ElectionActive({
   isCheckedIn: boolean;
   isChair: boolean;
   presentCount: number;
+  /** The server took my ballot. */
+  onVoted: () => void;
+  onChanged: () => void;
 }) {
   const supabase = createClient();
+  const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const multi = vote.seats > 1;
 
@@ -113,18 +117,26 @@ export function ElectionActive({
   };
 
   const submit = async () => {
-    if (!myMandate || myBallot || selected.length < 1) return;
+    if (busy || !myMandate || myBallot || selected.length < 1) return;
+    setBusy(true);
     const { error } = await supabase.rpc('cast_election_ballots', {
       p_vote_id: vote.id, p_mandate_id: myMandate.id, p_candidate_ids: selected,
     });
+    setBusy(false);
+    if (!error) { navigator.vibrate?.(40); onVoted(); }
+    onChanged(); // also after an error: the ballot may have arrived, only the answer got lost
     if (failed(error, error?.message?.includes('vote_not_open') ? 'Wybory zostały już zamknięte.' : error?.message?.includes('mfa_required') ? 'Najpierw potwierdź logowanie kodem z telefonu. Odśwież stronę.' : error?.message?.includes('not_checked_in') ? 'Głosować mogą tylko osoby obecne. Potwierdź obecność albo poproś prowadzącego o wpisanie na listę.' : error?.message?.includes('duplicate') ? 'Twój głos był już oddany.' : 'Nie udało się oddać głosu.')) return;
-    await supabase.rpc('log_audit', { p_action: 'ballot.cast', p_target_type: 'vote', p_target_id: vote.id, p_metadata: { vote_type: 'secret' } });
+    void supabase.rpc('log_audit', { p_action: 'ballot.cast', p_target_type: 'vote', p_target_id: vote.id, p_metadata: { vote_type: 'secret' } });
   };
 
   const close = async () => {
+    if (busy || !confirmEarlyEnd(vote, presentCount)) return;
+    setBusy(true);
     // Ends the election; with a KR the results wait for its announcement (migration 039).
     const { error } = await supabase.rpc('tally_vote', { p_vote_id: vote.id });
+    setBusy(false);
     if (failed(error, 'Nie udało się zakończyć wyborów.')) return;
+    onChanged();
     await supabase.rpc('log_audit', { p_action: 'vote.closed', p_target_type: 'vote', p_target_id: vote.id, p_metadata: { kind: 'election' } });
   };
 
@@ -151,7 +163,7 @@ export function ElectionActive({
             {candidates.map((c) => {
               const on = selected.includes(c.id);
               return (
-                <button key={c.id} onClick={() => toggle(c.id)}
+                <button key={c.id} onClick={() => toggle(c.id)} aria-pressed={on}
                   className={clsx('rounded-xl py-4 text-sm font-semibold transition-colors active:scale-95',
                     on ? 'bg-amber-600 text-white' : 'bg-zinc-800 text-zinc-100 hover:bg-zinc-700')}>
                   {multi && <span className="mr-1">{on ? '☑' : '☐'}</span>}{c.name}
@@ -159,9 +171,9 @@ export function ElectionActive({
               );
             })}
           </div>
-          <button onClick={submit} disabled={selected.length < 1}
-            className="w-full rounded-lg bg-amber-600 py-3.5 text-sm font-semibold text-white hover:bg-amber-500 disabled:opacity-40 transition-colors active:scale-95">
-            Oddaj głos{multi ? ` (${selected.length}/${vote.seats})` : ''}
+          <button onClick={submit} disabled={busy || selected.length < 1}
+            className="w-full rounded-xl bg-amber-600 py-3.5 text-sm font-semibold text-white hover:bg-amber-500 disabled:opacity-40 transition-colors active:scale-95">
+            {busy ? 'Wysyłanie…' : 'Oddaj głos'}{multi ? ` (${selected.length}/${vote.seats})` : ''}
           </button>
         </div>
       ) : myBallot ? (
@@ -171,8 +183,8 @@ export function ElectionActive({
       )}
 
       {isChair && (
-        <button onClick={close}
-          className="mt-4 w-full rounded-xl border border-amber-600 py-2 text-sm text-amber-300 hover:bg-amber-900/30 transition-colors">
+        <button onClick={close} disabled={busy}
+          className="disabled:opacity-50 mt-4 w-full rounded-xl border border-amber-600 py-2 text-sm text-amber-300 hover:bg-amber-900/30 transition-colors">
           Zakończ wybory
         </button>
       )}

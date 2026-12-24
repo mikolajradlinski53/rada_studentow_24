@@ -23,7 +23,7 @@ import { broadcastPush } from '@/lib/push-client';
 import { useWakeLock } from '@/lib/use-wake-lock';
 import { settleMotionVote } from '@/lib/motions';
 import { isVotingRole } from '@/lib/roles';
-import { failed } from '@/lib/notify';
+import { confirmEarlyEnd, failed } from '@/lib/notify';
 import type { AgendaItem, Vote, BallotChoice, VoteType } from '@/types/database';
 
 export default function LiveSessionPage({ params }: { params: Promise<{ org: string; id: string }> }) {
@@ -36,9 +36,16 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
   }, [params]);
 
   const {
-    loading, session, agendaItems, attendance, activeVote, closedVotes, openVoterIds,
+    loading, offline, session, agendaItems, attendance, activeVote, closedVotes, openVoterIds,
     myMandate, myBallot, quorum, presentCount, roster, candidates, floorRequests, isPlatformAdmin, refetch, markMyBallot,
   } = useLiveSession(sessionId);
+  // One action at a time: a second tap on slow wi-fi must not send it twice.
+  const [busy, setBusy] = useState(false);
+  const once = (action: () => Promise<void>) => async () => {
+    if (busy) return;
+    setBusy(true);
+    try { await action(); } finally { setBusy(false); }
+  };
   const [dismissedId, setDismissedId] = useState<string | null>(null);
 
   // Komisja Skrutacyjna of this sitting (or the KR when none is appointed) sees
@@ -131,7 +138,8 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
       status: 'open',
       opened_at: new Date().toISOString(),
     }).select('id').single();
-    if (failed(error, error?.message?.includes('vote_type_mismatch') ? 'Ten punkt ma ustalony inny rodzaj głosowania (jawne/tajne).' : 'Nie udało się otworzyć głosowania.')) return;
+    if (failed(error, error?.message?.includes('vote_type_mismatch') ? 'Ten punkt ma ustalony inny rodzaj głosowania (jawne/tajne).'
+      : error?.message?.includes('votes_one_open') ? 'Trwa już inne głosowanie.' : 'Nie udało się otworzyć głosowania.')) return;
     if (item.status !== 'in_progress') await setItemStatus(item, 'in_progress');
     if (created) {
       await supabase.rpc('log_audit', { p_action: 'vote.opened', p_target_type: 'vote', p_target_id: created.id, p_metadata: { vote_type: voteType } });
@@ -141,7 +149,7 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
   };
 
   const closeVote = async () => {
-    if (!activeVote) return;
+    if (!activeVote || !confirmEarlyEnd(activeVote, presentCount)) return;
     const { error } = await supabase.rpc('tally_vote', { p_vote_id: activeVote.id });
     if (failed(error, 'Nie udało się zamknąć głosowania.')) return;
     await supabase.rpc('log_audit', { p_action: 'vote.closed', p_target_type: 'vote', p_target_id: activeVote.id, p_metadata: {} });
@@ -181,8 +189,10 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
       .eq('id', sessionId);
     if (failed(error, error?.message?.includes('results_not_announced')
       ? 'Wyniki części głosowań czekają na ogłoszenie przez Komisję Skrutacyjną. Zamknij posiedzenie po ogłoszeniu.'
+      : error?.message?.includes('vote_still_open') ? 'Trwa głosowanie. Najpierw je zakończ.'
       : 'Nie udało się zamknąć posiedzenia.')) return;
     await supabase.rpc('log_audit', { p_action: 'session.closed', p_target_type: 'session', p_target_id: sessionId, p_metadata: {} });
+    void refetch();
   };
 
   // === RENDER ===
@@ -198,7 +208,20 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
       </div>
     );
   }
-  if (!session) return null;
+  if (!session) {
+    return (
+      <div role="alert" className="rounded-2xl border border-dashed border-zinc-800 px-6 py-12 text-center">
+        <p className="text-[15px] text-zinc-300">{offline ? 'Brak połączenia' : 'Nie ma takiego posiedzenia'}</p>
+        {offline && (
+          <>
+            <p className="mt-1 text-[13px] text-zinc-500">Ponawiamy próbę. Możesz też spróbować od razu.</p>
+            <button onClick={() => void refetch()} className="press mt-4 h-10 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white">Spróbuj ponownie</button>
+          </>
+        )}
+      </div>
+    );
+  }
+  const live = session.status === 'in_progress';
 
   const myAttendance = attendance.find((a) => a.mandate_id === myMandate?.id);
   const isCheckedIn = myAttendance?.status === 'present' || myAttendance?.status === 'late';
@@ -218,6 +241,11 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
 
   return (
     <div className="space-y-6">
+      {offline && (
+        <p role="status" className="rounded-2xl border border-amber-800/60 bg-amber-950/20 px-4 py-3 text-[14px] text-amber-200">
+          Brak połączenia. To, co widzisz, może być nieaktualne. Ponawiamy próbę.
+        </p>
+      )}
       {/* Header: full title on top, actions below (never squeezed side by side on a phone) */}
       <div>
         {session.status === 'in_progress' ? (
@@ -226,7 +254,7 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
           </div>
         ) : (
           <div className="text-[12px] font-semibold uppercase tracking-wide text-zinc-500">
-            {session.status === 'draft' || session.status === 'scheduled' ? 'Przed rozpoczęciem' : 'Posiedzenie zakończone'}
+            {session.status === 'draft' || session.status === 'scheduled' ? 'Przed rozpoczęciem' : session.status === 'cancelled' ? 'Posiedzenie odwołane' : 'Posiedzenie zakończone'}
           </div>
         )}
         <h1 className="mt-1.5 text-[20px] font-semibold leading-snug tracking-tight text-zinc-50 [overflow-wrap:anywhere]">{session.title}</h1>
@@ -252,8 +280,8 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
           )}
           {isChair && session.status === 'in_progress' && (
             <button
-              onClick={closeSession}
-              className="press inline-flex h-10 items-center gap-1.5 rounded-xl border border-zinc-700 px-3.5 text-[14px] font-medium text-zinc-300 hover:border-red-800 hover:text-red-400"
+              onClick={once(closeSession)} disabled={busy}
+              className="press disabled:opacity-50 inline-flex h-10 items-center gap-1.5 rounded-xl border border-zinc-700 px-3.5 text-[14px] font-medium text-zinc-300 hover:border-red-800 hover:text-red-400"
             >
               <Square className="h-3.5 w-3.5" /> Zamknij posiedzenie
             </button>
@@ -286,9 +314,9 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
         </div>
 
         {/* Only councillors check in; chair, protokolant, KR, admin aren't on the list. */}
-        {canVote && !isCheckedIn && session.attendance_mode === 'self' && (
-          <button onClick={checkIn}
-            className="mt-3 w-full rounded-xl bg-emerald-600 py-3.5 text-base font-semibold text-white shadow-lg shadow-emerald-900/30 transition-transform hover:bg-emerald-500 active:scale-[0.98]">
+        {live && canVote && !isCheckedIn && session.attendance_mode === 'self' && (
+          <button onClick={once(checkIn)} disabled={busy}
+            className="disabled:opacity-60 mt-3 w-full rounded-xl bg-emerald-600 py-3.5 text-base font-semibold text-white shadow-lg shadow-emerald-900/30 transition-transform hover:bg-emerald-500 active:scale-[0.98]">
             Potwierdź obecność
           </button>
         )}
@@ -323,6 +351,7 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
         <div ref={voteCardRef} className="scroll-mt-4">
           {activeVote.vote_kind === 'election' ? (
             <ElectionActive
+              key={activeVote.id}
               vote={activeVote}
               candidates={candidates}
               myMandate={canVote ? myMandate : null}
@@ -330,6 +359,8 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
               isCheckedIn={isCheckedIn && canVote}
               isChair={isChair}
               presentCount={presentCount}
+              onVoted={() => markMyBallot('for')}
+              onChanged={() => void refetch()}
             />
           ) : (
             <MotionVoteCard
@@ -343,7 +374,8 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
               presentCount={presentCount}
               nameByMandate={nameByMandate}
               onCast={castBallot}
-              onClose={closeVote}
+              onClose={once(closeVote)}
+              closing={busy}
             />
           )}
           {isChair && (
@@ -396,7 +428,7 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
         floorRequests={floorRequests}
         myMandate={myMandate}
         isChair={isChair}
-        canOpenVote={isChair && !activeVote}
+        canOpenVote={isChair && live && !activeVote}
         onChanged={() => void refetch()}
       />
 
@@ -430,20 +462,20 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
                     Rozpocznij punkt
                   </button>
                 )}
-                {isChair && !activeVote && item.status === 'in_progress' && (
+                {isChair && live && !activeVote && item.status === 'in_progress' && (
                   <button onClick={() => setItemStatus(item, 'completed')}
                     className="press h-9 rounded-xl border border-indigo-600 px-3 text-[13px] font-medium text-indigo-300 hover:bg-indigo-900/30">
                     Zakończ punkt
                   </button>
                 )}
-                {isChair && !activeVote && item.status !== 'completed' && (item.approval_status ?? 'approved') === 'approved' && (item.item_type === 'resolution' || item.item_type === 'opinion') && (
+                {isChair && live && !activeVote && item.status !== 'completed' && (item.approval_status ?? 'approved') === 'approved' && (item.item_type === 'resolution' || item.item_type === 'opinion') && (
                   // Open/secret announced on the agenda -> only that button (migration 037).
                   <div className="flex gap-1.5 pl-7 sm:pl-0">
                     {(['open', 'secret'] as const).filter((t) => !item.vote_type || item.vote_type === t).map((t) => {
                       const opinion = item.item_type === 'opinion';
                       return (
-                        <button key={t} onClick={() => openVote(item, t, opinion ? 'opinion' : 'motion')}
-                          className={clsx('press h-9 rounded-xl px-3 text-[13px] font-medium',
+                        <button key={t} onClick={once(() => openVote(item, t, opinion ? 'opinion' : 'motion'))} disabled={busy}
+                          className={clsx('press h-9 disabled:opacity-50 rounded-xl px-3 text-[13px] font-medium',
                             t === 'open' ? (opinion ? 'bg-teal-600 text-white hover:bg-teal-500' : 'bg-indigo-600 text-white hover:bg-indigo-500')
                               : item.vote_type ? 'bg-indigo-600 text-white hover:bg-indigo-500' : 'bg-zinc-700 text-zinc-300 hover:bg-zinc-600')}>
                           {opinion ? 'Opiniuj' : 'Głosuj'} {t === 'open' ? 'jawnie' : 'tajnie'}
@@ -452,7 +484,7 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
                     })}
                   </div>
                 )}
-                {isChair && !activeVote && item.status !== 'completed' && (item.approval_status ?? 'approved') === 'approved' && item.item_type === 'election' && (
+                {isChair && live && !activeVote && item.status !== 'completed' && (item.approval_status ?? 'approved') === 'approved' && item.item_type === 'election' && (
                   <ElectionOpener sessionId={sessionId} item={item}
                     onOpened={() => { if (item.status !== 'in_progress') void setItemStatus(item, 'in_progress'); }} />
                 )}

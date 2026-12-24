@@ -16,7 +16,7 @@ const CHOICE_STYLE: Record<BallotChoice, string> = {
 // Active motion vote. Casting is two-step (pick → confirm): a ballot can't be
 // changed, and a stray thumb on a phone shouldn't decide it.
 export function MotionVoteCard({
-  vote, voterIds, myBallot, myMandate, isCheckedIn, isChair, presentCount, nameByMandate, onCast, onClose,
+  vote, voterIds, myBallot, myMandate, isCheckedIn, isChair, presentCount, nameByMandate, onCast, onClose, closing = false,
 }: {
   vote: Vote;
   /** Who already voted (open votes only) - never how. */
@@ -29,6 +29,7 @@ export function MotionVoteCard({
   nameByMandate: Map<string, string>;
   onCast: (choice: BallotChoice) => Promise<boolean>;
   onClose: () => void;
+  closing?: boolean;
 }) {
   const [picked, setPicked] = useState<BallotChoice | null>(null);
   const [busy, setBusy] = useState(false);
@@ -131,8 +132,8 @@ export function MotionVoteCard({
       {myMandate && !isCheckedIn && <p className="mt-4 text-center text-sm text-zinc-500">Potwierdź obecność, aby głosować.</p>}
 
       {isChair && (
-        <button onClick={onClose}
-          className="mt-4 w-full rounded-2xl border border-indigo-600 py-2.5 text-sm text-indigo-300 hover:bg-indigo-900/30 transition-colors">
+        <button onClick={onClose} disabled={closing}
+          className="disabled:opacity-50 mt-4 w-full rounded-2xl border border-indigo-600 py-2.5 text-sm text-indigo-300 hover:bg-indigo-900/30 transition-colors">
           Zakończ głosowanie
         </button>
       )}

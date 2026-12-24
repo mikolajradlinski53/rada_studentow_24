@@ -20,19 +20,29 @@ const OPINION_TITLE: Record<BallotChoice, string> = { for: 'Pozytywnie', against
 
 /** Who voted how in a closed OPEN vote, grouped by choice. */
 export function NamedBreakdown({ voteId, size = 'sm', opinion = false }: { voteId: string; size?: 'sm' | 'lg'; opinion?: boolean }) {
-  const [rows, setRows] = useState<{ voteId: string; ballots: NamedBallot[] } | null>(null);
+  const [rows, setRows] = useState<{ voteId: string; ballots: NamedBallot[] | null } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     fetchNamedBallots(createClient(), voteId).then((ballots) => { if (live) setRows({ voteId, ballots }); });
     return () => { live = false; };
-  }, [voteId]);
+  }, [voteId, attempt]);
   if (!rows || rows.voteId !== voteId) return null;
-  if (!rows.ballots.length) return <p className="text-[13px] text-zinc-500">Nikt nie oddał głosu.</p>;
+  if (!rows.ballots) {
+    return (
+      <p className="text-[13px] text-zinc-400">
+        Nie udało się wczytać listy.{' '}
+        <button onClick={() => setAttempt((n) => n + 1)} className="font-medium text-indigo-300 underline underline-offset-2">Spróbuj ponownie</button>
+      </p>
+    );
+  }
+  const { ballots } = rows;
+  if (!ballots.length) return <p className="text-[13px] text-zinc-500">Nikt nie oddał głosu.</p>;
   const lg = size === 'lg';
   return (
     <div className={clsx('grid gap-3', lg ? 'grid-cols-3 gap-4' : 'grid-cols-1 sm:grid-cols-3')}>
       {GROUPS.map((g) => {
-        const names = rows.ballots.filter((b) => b.choice === g.choice).map((b) => b.name);
+        const names = ballots.filter((b) => b.choice === g.choice).map((b) => b.name);
         return (
           <div key={g.choice} className={clsx('rounded-2xl bg-zinc-900/60 ring-1 ring-zinc-800', lg ? 'px-6 py-5' : 'px-3.5 py-3')}>
             <div className={clsx('font-semibold', lg ? 'text-xl' : 'text-[13px]', g.tone)}>

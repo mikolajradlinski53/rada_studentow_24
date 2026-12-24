@@ -126,7 +126,7 @@ export function Discussion({
       opened_at: now(),
       floor_request_id: r.id,
     }).select('id').single();
-    if (failed(error, 'Nie udało się otworzyć głosowania nad wnioskiem.')) return;
+    if (failed(error, error?.message?.includes('votes_one_open') ? 'Trwa już inne głosowanie.' : 'Nie udało się otworzyć głosowania nad wnioskiem.')) return;
     if (vote) {
       await supabase.rpc('log_audit', { p_action: 'vote.opened', p_target_type: 'vote', p_target_id: vote.id, p_metadata: { procedural: true } });
       broadcastPush('vote_opened', vote.id);
