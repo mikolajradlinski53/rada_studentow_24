@@ -74,6 +74,7 @@ test('sprawa od uchwały do załatwienia', async ({ browser, baseURL }) => {
 
     await bartekPhone.goto(`/${SLUG}/tasks`);
     await expect(bartekPhone.getByText('Czekamy na podpis.')).toBeVisible();
+    await expect(bartekPhone.getByText('W toku', { exact: true })).toBeVisible();
     await expect(bartekPhone.getByRole('button', { name: /^Zmień:/ })).toHaveCount(0);
     await expect(bartekPhone.getByRole('button', { name: 'Nowa sprawa' })).toHaveCount(0);
   });
