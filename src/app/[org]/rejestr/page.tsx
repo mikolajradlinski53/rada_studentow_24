@@ -17,7 +17,7 @@ export default async function PublicRegistryPage({
   const supabase = await createServerSupabase();
 
   const { data: org } = await supabase
-    .from('organizations').select('id, name').eq('slug', slug).maybeSingle();
+    .from('organizations').select('id, name, portal_sections').eq('slug', slug).maybeSingle();
   if (!org) notFound();
 
   let query = supabase
@@ -29,7 +29,7 @@ export default async function PublicRegistryPage({
   const { data: resolutions } = await query.order('number', { ascending: false });
 
   return (
-    <PublicShell orgName={org.name} slug={slug}>
+    <PublicShell orgName={org.name} slug={slug} home={org.portal_sections.length ? 'portal' : 'rejestr'}>
       <h1 className="text-[26px] font-semibold tracking-tight text-zinc-50">Rejestr uchwał</h1>
       <p className="mt-1 text-[15px] text-zinc-500">Uchwały opublikowane przez organ. Dostęp publiczny.</p>
 

@@ -22,7 +22,7 @@ export default async function PublicResolutionPage({
   const supabase = await createServerSupabase();
 
   const { data: org } = await supabase
-    .from('organizations').select('id, name').eq('slug', slug).maybeSingle();
+    .from('organizations').select('id, name, portal_sections').eq('slug', slug).maybeSingle();
   if (!org) notFound();
 
   const { data: r } = await supabase
@@ -41,7 +41,7 @@ export default async function PublicResolutionPage({
   const base = `/${slug}/rejestr/${id}`;
 
   return (
-    <PublicShell orgName={org.name} slug={slug} width="max-w-3xl">
+    <PublicShell orgName={org.name} slug={slug} width="max-w-3xl" home={org.portal_sections.length ? 'portal' : 'rejestr'}>
       <div className="mb-5 flex items-center justify-between gap-3 print:hidden">
         <Link href={`/${slug}/rejestr`}
           className="press -ml-2 inline-flex h-9 items-center gap-0.5 rounded-xl pl-1 pr-3 text-[15px] text-indigo-300 hover:bg-zinc-800/40">

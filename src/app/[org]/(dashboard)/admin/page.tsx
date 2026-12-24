@@ -6,6 +6,7 @@ import { createServerSupabase } from '@/lib/supabase/server';
 import { AdminClient, type Member, type Pending } from './admin-client';
 import { BrandingSection } from './branding-section';
 import { OrganSection } from './organ-section';
+import { PortalSection } from './portal-section';
 import { TemplateSection } from './template-section';
 import { plLong } from '@/lib/dates';
 
@@ -100,6 +101,7 @@ async function OrgTab({ org, ctx, supabase }: { org: string; ctx: Ctx; supabase:
           termEnds: term?.ends_at ?? '',
         }}
       />
+      <PortalSection slug={org} initial={ctx.org.portal_sections} />
       {ctx.org.enabled_modules.includes('resolutions') && (
         <TemplateSection slug={org} orgId={ctx.org.id} uploadedAt={template?.updated_at ? plLong(new Date(template.updated_at)) : null} />
       )}

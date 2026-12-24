@@ -15,7 +15,7 @@ export default async function TransmissionPage({ params }: { params: Promise<{ o
   const { org: slug, id } = await params;
   const supabase = await createServerSupabase();
 
-  const { data: org } = await supabase.from('organizations').select('name').eq('slug', slug).maybeSingle();
+  const { data: org } = await supabase.from('organizations').select('name, portal_sections').eq('slug', slug).maybeSingle();
 
   const { data: state } = await supabase.rpc('broadcast_state', { p_session_id: id });
   const { data: session } = await supabase
@@ -27,7 +27,7 @@ export default async function TransmissionPage({ params }: { params: Promise<{ o
   if (!session || !youtubeId(session.stream_url)) notFound();
 
   return (
-    <PublicShell orgName={org?.name} slug={slug} width="max-w-4xl">
+    <PublicShell orgName={org?.name} slug={slug} width="max-w-4xl" home={org?.portal_sections.length ? 'portal' : 'rejestr'}>
       <div className="mb-5">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-red-900/40 px-2.5 py-0.5 text-[12px] font-semibold text-red-300">
           <Radio className="h-3.5 w-3.5" /> Transmisja

@@ -119,7 +119,7 @@ export function BrandingSection({
   );
 }
 
-function ModuleRow({ label, hint, checked, disabled, onChange }: { label: string; hint?: string; checked: boolean; disabled?: boolean; onChange: () => void }) {
+export function ModuleRow({ label, hint, checked, disabled, onChange }: { label: string; hint?: string; checked: boolean; disabled?: boolean; onChange: () => void }) {
   return (
     <div className="flex items-center justify-between gap-3 border-t border-zinc-800/80 px-4 py-3 first:border-t-0">
       <div className="min-w-0">

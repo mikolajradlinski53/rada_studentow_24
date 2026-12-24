@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { getOrgContext } from '@/lib/org';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { createAdminSupabase, generateTempPassword } from '@/lib/supabase/admin';
-import type { Role, OrgModule } from '@/types/database';
+import type { Role, OrgModule, PortalSection } from '@/types/database';
 
 const ALL_MODULES: OrgModule[] = ['sessions', 'resolutions', 'audit'];
 
@@ -31,6 +31,24 @@ export async function updateBranding(
     .eq('id', ctx.org.id);
   if (error) return { error: error.message };
 
+  revalidatePath(`/${slug}`, 'layout');
+  return { ok: true };
+}
+
+const ALL_SECTIONS: PortalSection[] = ['sittings', 'members', 'protocols'];
+
+/** What the public portal shows (migration 059). Empty = no portal. */
+export async function updatePortal(slug: string, sections: PortalSection[]): Promise<ActionResult> {
+  const ctx = await getOrgContext(slug);
+  if (!ctx || ctx.role !== 'admin') return { error: 'Brak uprawnień' };
+  const portal = ALL_SECTIONS.filter((s) => sections.includes(s));
+
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.from('organizations').update({ portal_sections: portal }).eq('id', ctx.org.id);
+  if (error) return { error: error.message };
+  await supabase.rpc('log_audit', {
+    p_action: 'org.organ_updated', p_target_type: 'org', p_target_id: ctx.org.id, p_metadata: { portal: portal.join(', ') || 'wyłączony' },
+  });
   revalidatePath(`/${slug}`, 'layout');
   return { ok: true };
 }

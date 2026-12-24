@@ -77,8 +77,8 @@ export async function proxy(request: NextRequest) {
     request.nextUrl.pathname.startsWith('/api/cron/') ||
     // Calendar feed: calendar apps send no cookies; the URL token is the credential.
     request.nextUrl.pathname.startsWith('/api/calendar/') ||
-    // Public resolution registry + transmission: /{orgSlug}/rejestr|transmisja[/...]
-    /^\/[^/]+\/(rejestr|transmisja)(\/|$)/.test(request.nextUrl.pathname);
+    // Public resolution registry, transmission, portal: /{orgSlug}/rejestr|transmisja|portal[/...]
+    /^\/[^/]+\/(rejestr|transmisja|portal)(\/|$)/.test(request.nextUrl.pathname);
 
   if (!user && !isPublicRoute) {
     const url = request.nextUrl.clone();

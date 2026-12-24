@@ -24,6 +24,8 @@ export type FormalMotionType = 'break' | 'extend_time' | 'close_list' | 'reconsi
 export type FloorRequestStatus = 'waiting' | 'speaking' | 'done' | 'withdrawn' | 'rejected';
 
 export type OrgModule = 'sessions' | 'resolutions' | 'audit';
+/** Parts of the public portal an admin may switch on (migration 059). */
+export type PortalSection = 'sittings' | 'members' | 'protocols';
 
 export interface Organization {
   id: string;
@@ -32,6 +34,7 @@ export interface Organization {
   logo_url: string | null;
   accent_color: string | null;
   enabled_modules: OrgModule[];
+  portal_sections: PortalSection[];
   created_at: string;
 }
 

@@ -10,7 +10,7 @@ create or replace function mfa_enforced() returns boolean language sql immutable
 do $$
 declare
   v_term uuid; v_organ uuid; v_org uuid; v_old uuid; p uuid[]; m uuid[]; oldm uuid;
-  s uuid[] := '{}'; v uuid[] := '{}'; x uuid; y uuid; cand uuid; pend uuid; appr uuid; f1 uuid; f2 uuid; sa uuid; trial uuid; tk uuid; oldt uuid; st uuid; i int;
+  s uuid[] := '{}'; v uuid[] := '{}'; x uuid; y uuid; cand uuid; pend uuid; appr uuid; f1 uuid; f2 uuid; sa uuid; trial uuid; tk uuid; oldt uuid; st uuid; slg text; i int;
 begin
   select t.id, t.organ_id, o.org_id into v_term, v_organ, v_org
   from terms t join organs o on o.id = t.organ_id where t.is_active limit 1;
@@ -202,6 +202,28 @@ begin
   (142, 'backup code: the password is enough now', 'ok', p[8], 'aal1', format('select 1 from sessions where id=%L', s[1])),
   (143, 'backup code: used up', 'mfa_not_pending', p[8], 'aal1', 'select use_mfa_backup_code(current_setting(''probe.new''))'),
   (144, 'backup code: gone with the factor', 'ok', p[8], 'aal1', 'select 1 where not has_mfa_backup_code()');
+
+  -- Public portal: person 1 stands for any visitor, the functions ignore who asks.
+  update organizations set portal_sections = '{}' where id = v_org;
+  insert into sessions (organ_id, term_id, title, scheduled_at, status, mode, location)
+  values (v_organ, v_term, 'probe portal', now() + interval '1 day', 'scheduled', 'hybrid', 'https://zoom.us/j/1') returning id into st;
+  insert into agenda_items (session_id, position, title, approval_status) values (st, 1, 'probe portal pending', 'pending'), (st, 2, 'probe portal ok', 'approved');
+  update agenda_items set approval_status = 'pending' where session_id = st and position = 1;
+  update agenda_items set approval_status = 'approved' where session_id = st and position = 2;
+  insert into votes (session_id, title, status, vote_type, vote_kind, result) values (st, 'probe unannounced', 'closed', 'open', 'motion', 'passed');
+  insert into protocols (session_id, body, status) values (st, 'probe draft', 'draft');
+  select slug into slg from organizations where id = v_org;
+  insert into cases (n, step, expected, uid, aal, q) values
+  (146, 'portal: off by default', 'ok', p[1], 'aal1', format('select 1 where public_portal(%L) is null and public_sitting(%L,%L) is null', slg, slg, st)),
+  (147, 'portal: councillor turns it on', 'rows=0', p[1], 'aal1', format('update organizations set portal_sections=''{members}'' where id=%L', v_org)),
+  (148, 'portal: admin turns members on', 'ok', sa, 'aal2', format('update organizations set portal_sections=''{members}'' where id=%L', v_org)),
+  (149, 'portal: only members, no e-mails', 'ok', p[1], 'aal1', format('select 1 where public_portal(%L)->''members'' <> ''[]'' and public_portal(%L)->>''sittings'' is null and public_portal(%L)::text !~ ''@'' and public_sitting(%L,%L) is null', slg, slg, slg, slg, st)),
+  (150, 'portal: admin turns sittings on', 'ok', sa, 'aal2', format('update organizations set portal_sections=''{sittings,protocols}'' where id=%L', v_org)),
+  (151, 'portal: no members now, no trial, no circular vote', 'ok', p[1], 'aal1', format('select 1 where public_portal(%L)->>''members'' is null and public_portal(%L)::text like ''%%probe portal%%'' and public_portal(%L)::text not like ''%%rehearsal%%'' and public_portal(%L)::text not like ''%%'' || %L || ''%%''', slg, slg, slg, slg, s[4])),
+  (152, 'portal: no meeting link', 'ok', p[1], 'aal1', format('select 1 where public_portal(%L)::text !~ ''zoom'' and public_sitting(%L,%L)::text !~ ''zoom''', slg, slg, st)),
+  (153, 'portal: approved agenda only, nothing unannounced, no draft protocol', 'ok', p[1], 'aal1', format('select 1 from public_sitting(%L,%L) x where x::text like ''%%probe portal ok%%'' and x::text !~ ''pending|unannounced|probe draft''', slg, st)),
+  (154, 'portal: trial sitting by its address', 'ok', p[1], 'aal1', format('select 1 where public_sitting(%L,%L) is null', slg, trial)),
+  (155, 'portal: sitting under another council', 'ok', p[1], 'aal1', format('select 1 where public_sitting(''no-such'',%L) is null', st));
 end $$;
 
 set local role authenticated;

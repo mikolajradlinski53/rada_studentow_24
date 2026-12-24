@@ -78,7 +78,10 @@ nie przepuści (albo odwrotnie: baza przepuści, czego UI nie pokazuje).
 
 9. **Co widać bez logowania.** Transmisję zasila wyłącznie `broadcast_state()`
    (migracja 057): bieżący punkt, mówca i wynik już ogłoszony, tylko dla posiedzeń
-   z linkiem do transmisji. Nowe pole dopisz tam świadomie, bo zobaczy je każdy.
+   z linkiem do transmisji. Stronę rady zasilają `public_portal()` i
+   `public_sitting()` (migracja 059), tylko w częściach włączonych przez admina
+   (`organizations.portal_sections`, domyślnie nic). Nowe pole dopisz tam
+   świadomie, bo zobaczy je każdy.
 
 ## Jak sprawdzić nową regułę
 
