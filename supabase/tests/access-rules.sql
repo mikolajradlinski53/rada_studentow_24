@@ -10,7 +10,7 @@ create or replace function mfa_enforced() returns boolean language sql immutable
 do $$
 declare
   v_term uuid; v_organ uuid; v_org uuid; v_old uuid; p uuid[]; m uuid[]; oldm uuid;
-  s uuid[] := '{}'; v uuid[] := '{}'; x uuid; y uuid; cand uuid; pend uuid; appr uuid; f1 uuid; f2 uuid; sa uuid; trial uuid; tk uuid; oldt uuid; st uuid; slg text; pt uuid; pc uuid; stq uuid; vq uuid; i int;
+  s uuid[] := '{}'; v uuid[] := '{}'; x uuid; y uuid; cand uuid; pend uuid; appr uuid; f1 uuid; f2 uuid; sa uuid; trial uuid; tk uuid; oldt uuid; st uuid; slg text; pt uuid; pc uuid; stq uuid; vq uuid; sc uuid; ex uuid; pl uuid; str uuid; i int;
 begin
   select t.id, t.organ_id, o.org_id into v_term, v_organ, v_org
   from terms t join organs o on o.id = t.organ_id where t.is_active limit 1;
@@ -155,6 +155,7 @@ begin
   -- A public stream with an unannounced result and an agenda item the KR hasn't approved.
   insert into sessions (organ_id, term_id, title, scheduled_at, status, stream_url)
   values (v_organ, v_term, 'probe stream', now(), 'in_progress', 'https://youtu.be/aaaaaaaaaaa') returning id into st;
+  str := st;
   insert into agenda_items (session_id, position, title) values (st, 1, 'probe hidden') returning id into x;
   update agenda_items set approval_status = 'pending', status = 'in_progress' where id = x;
   insert into votes (session_id, title, status, result, results_announced_at) values
@@ -303,6 +304,83 @@ begin
   (212, 'circular: deadline too soon', 'deadline_too_soon', p[9], 'aal1', format('select create_circular_vote(%L,''probe circular'','''',false,now())', slg)),
   (213, 'circular: chair creates', 'ok', p[9], 'aal1', format('select create_circular_vote(%L,''probe circular'',''text'',true,now()+interval ''1 day'')', slg)),
   (214, 'circular: complete, and nothing left of the refused ones', 'ok', p[1], 'aal1', 'select 1 from sessions x join agenda_items a on a.session_id=x.id join votes w on w.agenda_item_id=a.id where x.title=''probe circular'' and w.status=''open'' and w.vote_type=''secret''');
+
+  -- 063. sc is a coming sitting chaired by person 6; ex is under way, its chair (person 4) lost the mandate.
+  insert into sessions (organ_id, term_id, title, scheduled_at, status, attendance_mode, chaired_by, location)
+  values (v_organ, v_term, 'probe moved', now() + interval '2 days', 'scheduled', 'self', p[6], 'probe room') returning id into sc;
+  insert into sessions (organ_id, term_id, title, scheduled_at, status, attendance_mode, chaired_by, protocol_by)
+  values (v_organ, v_term, 'probe ex', now(), 'in_progress', 'self', p[4], p[4]) returning id into ex;
+  insert into session_rsvps (session_id, mandate_id, status, note) values (sc, m[1], 'yes', null), (sc, m[2], 'no', 'probe reason');
+  insert into push_events (event, target_id) values ('reminder_tomorrow', sc);
+  insert into polls (term_id, title, hide_names) values (v_term, 'probe', true) returning id into pl;
+  insert into poll_options (poll_id, label) values (pl, 'probe') returning id into x;
+  insert into poll_answers (poll_id, option_id, mandate_id) values (pl, x, m[1]);
+  insert into cases (n, step, expected, uid, q) values
+  (215, 'change: councillor', 'not_authorized', p[1], format('select change_session(%L,''x'',now()+interval ''3 days'',null,''remote'')', sc)),
+  (216, 'change: inactive mandate', 'not_authorized', p[4], format('select change_session(%L,''x'',now()+interval ''3 days'',null,''remote'')', sc)),
+  (217, 'change: chair of another term', 'not_authorized', p[2], format('select change_session(%L,''x'',now()+interval ''3 days'',null,''remote'')', sc)),
+  (218, 'change: to a past date', 'date_in_past', p[6], format('select change_session(%L,''x'',now()-interval ''1 day'',null,''remote'')', sc)),
+  (219, 'change: past the function', 'use_change_session', p[6], format('update sessions set scheduled_at=now()+interval ''9 days'' where id=%L', sc)),
+  (220, 'change: only the place, not moved', 'ok', p[6], format('select 1 where not change_session(%L,''probe moved'',(select scheduled_at from sessions where id=%L),''probe hall'',''hybrid'')', sc, sc)),
+  (221, 'answers: they stay', 'rows=2', p[1], format('select 1 from session_rsvp_list(%L)', sc)),
+  (222, 'answers: councillor sees no reason', 'ok', p[1], format('select 1 from session_rsvp_list(%L) where status=''no'' and note is null', sc)),
+  (223, 'answers: chair sees it', 'ok', p[6], format('select 1 from session_rsvp_list(%L) where note=''probe reason''', sc)),
+  (224, 'answers: its author sees it', 'ok', p[2], format('select 1 from session_rsvp_list(%L) where note=''probe reason''', sc)),
+  (225, 'answers: inactive mandate', 'rows=0', p[4], format('select 1 from session_rsvp_list(%L)', sc)),
+  (226, 'answers: the table shows only one''s own', 'ok', p[1], format('select 1 from session_rsvps where session_id=%L', sc)),
+  (227, 'change: moved', 'ok', p[6], format('select 1 where change_session(%L,''probe moved'',now()+interval ''3 days'',''probe hall'',''hybrid'')', sc)),
+  (228, 'change: everyone answers again', 'rows=0', p[6], format('select 1 from session_rsvps where session_id=%L', sc)),
+  (229, 'change: councillor notifies', 'rows=0', p[1], format('select 1 from claim_push_broadcast(''session_changed'',%L)', sc)),
+  (230, 'change: chair notifies', 'ok', p[6], format('with c as materialized (select sub_endpoint e from claim_push_broadcast(''session_changed'',%L)) select 1 where (select count(*) from c where e in (''probe-yes'',''probe-no''))=2', sc)),
+  (231, 'change: a sitting under way', 'session_started', p[6], format('select change_session(%L,''x'',now()+interval ''3 days'',null,''remote'')', s[1])),
+  (232, 'cancel: councillor', 'not_authorized', p[1], format('select cancel_session(%L,true)', sc)),
+  (233, 'cancel: inactive mandate', 'not_authorized', p[4], format('select cancel_session(%L,true)', sc)),
+  (234, 'cancel: chair of another term', 'not_authorized', p[2], format('select cancel_session(%L,true)', sc)),
+  (235, 'cancel: chair', 'ok', p[6], format('select cancel_session(%L,true,''probe why'')', sc)),
+  (236, 'cancel: councillor reads why', 'ok', p[1], format('select 1 from sessions where id=%L and status=''cancelled'' and cancel_reason=''probe why''', sc)),
+  (237, 'cancel: it cannot start', 'session_status_order', p[6], format('update sessions set status=''in_progress'' where id=%L', sc)),
+  (238, 'cancel: chair adds an item meanwhile', 'ok', p[6], format('insert into agenda_items(session_id,position,title) values(%L,1,''probe late'')', sc)),
+  (239, 'cancel: ... it waits for the KR', 'ok', p[6], format('select 1 from agenda_items where session_id=%L and approval_status=''pending''', sc)),
+  (240, 'cancel: brought back', 'ok', p[6], format('select cancel_session(%L,false)', sc)),
+  (241, 'cancel: brought back twice', 'wrong_step', p[6], format('select cancel_session(%L,false)', sc)),
+  (242, 'cancel: a sitting under way', 'wrong_step', p[6], format('select cancel_session(%L,true)', s[1])),
+  (243, 'sitting: into another kind', 'session_identity_read_only', p[6], format('update sessions set kind=''circular'' where id=%L', sc)),
+  (244, 'sitting: closed over an open vote', 'vote_still_open', p[6], format('update sessions set status=''protocol_pending'' where id=%L', s[1])),
+  (245, 'former chair: ends the sitting', 'rows=0', p[4], format('update sessions set status=''closed'' where id=%L', ex)),
+  (246, 'former chair: takes a resolution number', 'not_authorized', p[4], format('select next_resolution_number(%L)', v_term)),
+  (247, 'former protokolant: no protocol rights', 'rows=0', p[4], format('select 1 where user_can_write_protocol(%L)', ex)),
+  (248, 'vote: a second one at the same time', 'votes_one_open_per_session', p[6], format('insert into votes(session_id,title,status) values(%L,''x'',''open'')', s[1])),
+  (249, 'vote: before the sitting', 'session_not_live', p[6], format('insert into votes(session_id,title,status) values(%L,''x'',''open'')', sc)),
+  (250, 'vote: question changed while voting', 'vote_results_read_only', p[6], format('update votes set title=''other'' where id=%L', v[1])),
+  (251, 'vote: two thirds, nobody votes', 'ok', p[6], format('insert into votes(id,session_id,title,status,threshold) values(''00000000-0000-4000-8000-000000000251'',%L,''probe 2/3'',''open'',''two_thirds'')', stq)),
+  (252, 'vote: ... ended', 'ok', p[6], 'select tally_vote(''00000000-0000-4000-8000-000000000251'')'),
+  (255, 'election: opened', 'ok', p[6], format('insert into votes(id,session_id,title,status,vote_type,vote_kind) values(''00000000-0000-4000-8000-000000000255'',%L,''x'',''open'',''secret'',''election'')', stq)),
+  (256, 'election: with a candidate', 'ok', p[6], 'insert into vote_candidates(id,vote_id,name) values(''00000000-0000-4000-8000-000000000256'',''00000000-0000-4000-8000-000000000255'',''probe'')'),
+  (257, 'election: candidate removed', 'candidates_fixed', p[6], 'delete from vote_candidates where id=''00000000-0000-4000-8000-000000000256'''),
+  (258, 'election: candidate renamed', 'candidates_fixed', p[6], 'update vote_candidates set name=''other'' where id=''00000000-0000-4000-8000-000000000256'''),
+  (259, 'election: a ballot', 'ok', p[1], format('select cast_election_ballots(''00000000-0000-4000-8000-000000000255'',%L,array[''00000000-0000-4000-8000-000000000256'']::uuid[])', m[1])),
+  (260, 'election: candidate added after it', 'candidates_fixed', p[6], 'insert into vote_candidates(vote_id,name) values(''00000000-0000-4000-8000-000000000255'',''late'')'),
+  (261, 'presence: before the sitting', 'row-level security', p[1], format('insert into attendance(session_id,mandate_id,status) values(%L,%L,''present'')', sc, m[1])),
+  (262, 'presence: during it', 'ok', p[1], format('insert into attendance(session_id,mandate_id,status) values(%L,%L,''present'')', ex, m[1])),
+  (263, 'floor: before the sitting', 'row-level security', p[1], format('insert into floor_requests(session_id,mandate_id,kind) values(%L,%L,''speak'')', sc, m[1])),
+  (264, 'log: councillor who chaired another term', 'rows=0', p[2], 'select 1 from audit_log limit 1'),
+  (265, 'log: chair', 'ok', p[9], 'select 1 from audit_log limit 1'),
+  (266, 'poll: names shown after all', 'poll_names_hidden', p[9], format('update polls set hide_names=false where id=%L', pl)),
+  (267, 'poll: an answered option reworded', 'poll_answered', p[9], format('update poll_options set label=''other'' where poll_id=%L', pl)),
+  (268, 'poll: closed', 'ok', p[9], format('update polls set closed_at=now() where id=%L', pl)),
+  (269, 'agenda order: councillor', 'not_authorized', p[1], format('select order_agenda(%L,array[%L,%L]::uuid[])', s[1], appr, pend)),
+  (270, 'agenda order: an item missing', 'agenda_changed_meanwhile', p[6], format('select order_agenda(%L,array[%L]::uuid[])', s[1], appr)),
+  (271, 'agenda order: chair', 'ok', p[6], format('select order_agenda(%L,array[%L,%L]::uuid[])', s[1], appr, pend)),
+  (272, 'agenda order: changed', 'ok', p[6], format('select 1 from agenda_items where id=%L and position=2', pend)),
+  (273, 'stream page: no place', 'ok', p[4], format('select 1 where public_stream(%L)->>''title''=''probe stream'' and public_stream(%L)->>''location'' is null', str, str)),
+  (274, 'stream page: a sitting without a stream', 'ok', p[4], format('select 1 where public_stream(%L) is null', s[1])),
+  (275, 'stream page: the row itself', 'rows=0', p[4], format('select 1 from sessions where id=%L', str)),
+  (278, 'portal: sitting called off', 'ok', p[9], format('select cancel_session(%L,true,''probe secret reason'')', st)),
+  (279, 'portal: says so, without the reason', 'ok', p[1], format('select 1 from (select public_portal(%L)::text a, public_sitting(%L,%L)::text b) q where a like ''%%"cancelled"%%'' and b like ''%%"cancelled"%%'' and a||b not like ''%%secret reason%%''', slg, slg, st));
+  insert into cases (n, step, expected, uid, aal, q) values
+  (253, 'vote: ... KR announces', 'ok', p[7], 'aal2', 'select announce_vote_results(''00000000-0000-4000-8000-000000000251'')'),
+  (254, 'vote: ... not passed', 'ok', p[7], 'aal2', 'select 1 from votes where id=''00000000-0000-4000-8000-000000000251'' and result=''rejected'''),
+  (277, 'portal: sittings on', 'ok', sa, 'aal2', format('update organizations set portal_sections=''{sittings}'' where id=%L', v_org));
 end $$;
 
 set local role authenticated;
@@ -340,6 +418,14 @@ from push_events e join tasks t on t.id = e.target_id where t.title = 'probe';
 insert into probe_out
 select 145, 'backup code: its use is in the log once', '1', count(*)::text, count(*) = 1
 from audit_log where action = 'member.mfa_backup_used' and created_at = now();
+
+insert into probe_out
+select 280, 'change: one entry a time, with the old date', '1 1 1 1', g, g = '1 1 1 1'
+from (select concat_ws(' ', count(*) filter (where action = 'session.changed' and metadata->'fields' = '["miejsce", "tryb"]'),
+        count(*) filter (where action = 'session.changed' and metadata->>'fields' like '%termin (był %'),
+        count(*) filter (where action = 'session.cancelled' and metadata->>'note' = 'probe why'),
+        count(*) filter (where action = 'session.restored')) g
+      from audit_log where metadata->>'item' = 'probe moved' and created_at = now()) q;
 
 select * from probe_out order by n;
 rollback;
