@@ -3,10 +3,10 @@
 import { useEffect, useState } from 'react';
 import { clsx } from 'clsx';
 import { Download } from 'lucide-react';
-import { format } from 'date-fns';
 import { createClient } from '@/lib/supabase/client';
 import { failed } from '@/lib/notify';
 import { toCsv, downloadCsv } from '@/lib/csv';
+import { plInputs, plStamp } from '@/lib/dates';
 import type { AttendanceMode, AttendanceStatus, SessionRsvp } from '@/types/database';
 import type { MandateWithProfile, AttendanceWithMandate } from '@/lib/use-live-session';
 
@@ -62,13 +62,13 @@ export function RollCall({
   );
 
   const exportCsv = () => {
-    const t = (iso: string | null | undefined) => (iso ? format(new Date(iso), 'yyyy-MM-dd HH:mm') : '');
+    const t = (iso: string | null | undefined) => (iso ? plStamp(iso).slice(0, 16) : '');
     const rows: string[][] = [['Imię i nazwisko', 'Status', 'Wejście', 'Wyjście']];
     for (const m of sorted) {
       const a = attBy.get(m.id);
       rows.push([m.profile?.full_name ?? '', STATUS_PL[a?.status ?? 'absent'], t(a?.checked_in_at), t(a?.checked_out_at)]);
     }
-    downloadCsv(`obecnosc-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(rows));
+    downloadCsv(`obecnosc-${plInputs(new Date()).date}.csv`, toCsv(rows));
   };
 
   const presentN = sorted.filter((m) => ['present', 'late'].includes(statusBy.get(m.id) ?? 'absent')).length;

@@ -22,6 +22,25 @@ export const plWeekdayShort = (d: Date) => fmt({ weekday: 'short' }).format(d).r
 export const plLong = (d: Date) =>
   `${fmt({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d)} · ${plTime(d)}`;
 
+/** Polish wall clock for <input type="date"> and <input type="time">. */
+export const plInputs = (d: Date) => {
+  const t = new TZDate(d, TZ);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return { date: `${t.getFullYear()}-${two(t.getMonth() + 1)}-${two(t.getDate())}`, time: `${two(t.getHours())}:${two(t.getMinutes())}` };
+};
+/** "2026-10-14 18:00:05", for exports. */
+export const plStamp = (iso: string) => {
+  const d = new Date(iso);
+  const { date, time } = plInputs(d);
+  return `${date} ${time}:${String(d.getSeconds()).padStart(2, '0')}`;
+};
+/** The other way: "2026-10-14" + "18:00" in Poland, whatever zone the device is in. */
+export const plInstant = (date: string, time: string) => {
+  const [y, m, d] = date.split('-').map(Number);
+  const [h, min] = time.split(':').map(Number);
+  return new Date(TZDate.tz(TZ, y, m - 1, d, h, min).getTime()).toISOString();
+};
+
 /** "Dziś", "Jutro", or null — for upcoming sittings. */
 export function plRelativeDay(d: Date, now = new Date()) {
   const key = (x: Date) => fmt({ year: 'numeric', month: '2-digit', day: '2-digit' }).format(x);

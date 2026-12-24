@@ -13,7 +13,7 @@ export default async function ProtocolPage({ params }: { params: Promise<{ org: 
 
   const supabase = await createServerSupabase();
 
-  const [{ data: session }, { data: protocol }, { data: canEdit }] = await Promise.all([
+  const [{ data: session }, { data: protocol, error: protocolError }, { data: canEdit }] = await Promise.all([
     supabase.from('sessions').select('title, status').eq('id', id).eq('organ_id', ctx.organId).maybeSingle(),
     supabase.from('protocols').select('body, status, generated_at').eq('session_id', id).maybeSingle(),
     // Same rule as the DB: admin/chair of the term, the sitting's chair or protokolant.
@@ -24,7 +24,16 @@ export default async function ProtocolPage({ params }: { params: Promise<{ org: 
   // What the protokolant writes notes against: each item with its hard facts.
   let items: ItemFacts[] = [];
   if (canEdit) {
-    const data = await loadProtocolData(supabase, id, ctx.organId);
+    const data = await loadProtocolData(supabase, id, ctx.organId).catch((e) => { console.error(e); return undefined; });
+    // An editor without the saved text or votes invites writing over them.
+    if (data === undefined || protocolError) {
+      return (
+        <div role="alert" className="rounded-2xl border border-dashed border-zinc-800 px-6 py-12 text-center">
+          <p className="text-[15px] text-zinc-300">Nie udało się wczytać protokołu</p>
+          <p className="mt-1 text-[13px] text-zinc-500">Nic nie zginęło. Odśwież stronę za chwilę.</p>
+        </div>
+      );
+    }
     items = (data?.items ?? []).map((i) => ({
       id: i.id,
       title: i.title,

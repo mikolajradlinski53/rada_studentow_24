@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { clsx } from 'clsx';
 import { ChevronDown, MessageCircle, Send, Trash2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { failed } from '@/lib/notify';
 import { subscribeTopic } from '@/lib/realtime';
 
 type Comment = {
@@ -42,7 +43,7 @@ export function AgendaComments({
   useEffect(() => {
     const supabase = createClient();
     const load = () => supabase.from('agenda_comments').select(SELECT).eq('agenda_item_id', itemId).order('created_at')
-      .then(({ data }) => { setComments((data as unknown as Comment[]) ?? []); setNow(Date.now()); });
+      .then(({ data }) => { if (data) setComments(data as unknown as Comment[]); setNow(Date.now()); }); // on an error keep what is there
     load();
     return subscribeTopic(supabase, `comments:${itemId}`, () => { void load(); }, () => { void load(); });
   }, [itemId]);
@@ -63,7 +64,8 @@ export function AgendaComments({
   const remove = async (c: Comment) => {
     if (!confirm('Usunąć ten wpis?')) return;
     const { error } = await createClient().from('agenda_comments').delete().eq('id', c.id);
-    if (!error) setComments((cur) => cur.filter((x) => x.id !== c.id));
+    if (failed(error, 'Nie udało się usunąć wpisu.')) return;
+    setComments((cur) => cur.filter((x) => x.id !== c.id));
   };
 
   const count = comments.length;

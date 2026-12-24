@@ -14,19 +14,26 @@ const FORMAL_LABEL: Record<FormalMotionType, string> = {
 type Named = { mandate?: { profile?: { full_name?: string } | null } | null };
 const nameOf = (r: Named) => r.mandate?.profile?.full_name ?? '-';
 
+/** A failed query must stop the protocol: an empty list would read as "nobody was there". */
+function loaded<T>(res: { data: T; error: { message: string } | null }): T {
+  if (res.error) throw new Error(`protocol data: ${res.error.message}`);
+  return res.data;
+}
+
 /**
  * Everything the protocol is made of, read through the caller's RLS in one
  * parallel round (+ one per vote for named lists / candidates). Speakers are
  * assigned to the agenda item that was current when they were given the floor.
+ * Throws when anything fails to load.
  */
 export async function loadProtocolData(supabase: SupabaseClient, sessionId: string, organId: string): Promise<ProtocolData | null> {
-  const { data: session } = await supabase
+  const session = loaded(await supabase
     .from('sessions')
     .select('title, term_id, scheduled_at, location, opened_at, closed_at, organ:organs(name, short_name), term:terms(label), chair:profiles!sessions_chaired_by_fkey(full_name)')
-    .eq('id', sessionId).eq('organ_id', organId).maybeSingle();
+    .eq('id', sessionId).eq('organ_id', organId).maybeSingle());
   if (!session) return null;
 
-  const [{ data: q }, { data: att }, { data: roster }, { data: agenda }, { data: votes }, { data: floor }, { data: resolutions }, { data: notes }] = await Promise.all([
+  const [qRes, attRes, rosterRes, agendaRes, votesRes, floorRes, resolutionsRes, notesRes] = await Promise.all([
     supabase.rpc('calculate_quorum', { p_session_id: sessionId }),
     supabase.from('attendance').select('mandate_id, status, mandate:mandates(profile:profiles(full_name))').eq('session_id', sessionId),
     supabase.from('mandates').select('id, role, profile:profiles(full_name)').eq('term_id', session.term_id).eq('is_active', true),
@@ -41,6 +48,8 @@ export async function loadProtocolData(supabase: SupabaseClient, sessionId: stri
     supabase.from('resolutions').select('signature, title, vote_id').eq('session_id', sessionId).neq('status', 'revoked').order('number'),
     supabase.from('protocol_notes').select('agenda_item_id, body').eq('session_id', sessionId), // writers only (062)
   ]);
+  const [q, att, roster, agenda] = [loaded(qRes), loaded(attRes), loaded(rosterRes), loaded(agendaRes)];
+  const [votes, floor, resolutions, notes] = [loaded(votesRes), loaded(floorRes), loaded(resolutionsRes), loaded(notesRes)];
 
   // Per vote, in parallel: named ballots (open votes) or candidate results (elections).
   const voteRows = votes ?? [];
@@ -50,10 +59,11 @@ export async function loadProtocolData(supabase: SupabaseClient, sessionId: stri
       forN: v.votes_for, against: v.votes_against, abstain: v.votes_abstain,
     };
     if (v.vote_kind === 'election') {
-      const [{ data: cands }, { data: counts }] = await Promise.all([
+      const [candsRes, countsRes] = await Promise.all([
         supabase.from('vote_candidates').select('id, name, position').eq('vote_id', v.id).order('position'),
         supabase.rpc('election_results', { p_vote_id: v.id }),
       ]);
+      const [cands, counts] = [loaded(candsRes), loaded(countsRes)];
       const byId = new Map(((counts as { candidate_id: string; votes: number }[]) ?? []).map((r) => [r.candidate_id, r.votes]));
       const rows = (cands ?? []).map((c) => ({ id: c.id as string, name: c.name as string, votes: byId.get(c.id) ?? 0 }));
       const seats = v.seats ?? 1;
@@ -64,8 +74,8 @@ export async function loadProtocolData(supabase: SupabaseClient, sessionId: stri
         candidates: o.ranked.map((c) => ({ name: c.name, votes: c.votes, elected: o.electedIds.has(c.id) })),
       };
     } else if (v.vote_type === 'open') {
-      const { data: ballots } = await supabase
-        .from('ballots').select('choice, mandate:mandates(profile:profiles(full_name))').eq('vote_id', v.id);
+      const ballots = loaded(await supabase
+        .from('ballots').select('choice, mandate:mandates(profile:profiles(full_name))').eq('vote_id', v.id));
       const voters = { for: [] as string[], against: [] as string[], abstain: [] as string[] };
       for (const b of (ballots ?? []) as unknown as (Named & { choice: 'for' | 'against' | 'abstain' })[]) voters[b.choice].push(nameOf(b));
       Object.values(voters).forEach((l) => l.sort((a, b) => a.localeCompare(b, 'pl')));

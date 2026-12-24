@@ -3,10 +3,10 @@
 import { auditHint } from '@/lib/audit-labels';
 
 import { useState } from 'react';
-import { format } from 'date-fns';
 import { createClient } from '@/lib/supabase/client';
 import { toCsv, downloadCsv } from '@/lib/csv';
-import { plDayBoundsISO } from '@/lib/dates';
+import { failed } from '@/lib/notify';
+import { plDayBoundsISO, plInputs, plStamp } from '@/lib/dates';
 import { Download } from 'lucide-react';
 
 type Row = { created_at: string; action: string; metadata: Record<string, unknown> | null; actor: { full_name?: string } | null };
@@ -25,28 +25,36 @@ export function ExportCsvButton({
 
   const run = async () => {
     setBusy(true);
-    let q = supabase
-      .from('audit_log')
-      .select('created_at, action, metadata, actor:profiles(full_name)')
-      .eq('org_id', orgId);
-    if (action) q = q.eq('action', action);
-    if (from) q = q.gte('created_at', plDayBoundsISO(from, 'start'));
-    if (to) q = q.lte('created_at', plDayBoundsISO(to, 'end'));
-
-    const { data } = await q.order('created_at', { ascending: false }).limit(5000);
+    // The API hands out at most 1000 rows at a time.
+    const PAGE = 1000;
+    const data: Row[] = [];
+    for (let at = 0; ; at += PAGE) {
+      let q = supabase
+        .from('audit_log')
+        .select('created_at, action, metadata, actor:profiles(full_name)')
+        .eq('org_id', orgId);
+      if (action) q = q.eq('action', action);
+      if (from) q = q.gte('created_at', plDayBoundsISO(from, 'start'));
+      if (to) q = q.lte('created_at', plDayBoundsISO(to, 'end'));
+      const { data: page, error } = await q.order('created_at', { ascending: false }).order('id').range(at, at + PAGE - 1);
+      // Half a log looks like a whole one: better no file at all.
+      if (failed(error, 'Nie udało się pobrać rejestru.')) { setBusy(false); return; }
+      data.push(...((page as unknown as Row[]) ?? []));
+      if ((page?.length ?? 0) < PAGE) break;
+    }
 
     const rows: (string | number)[][] = [['Data', 'Osoba', 'Akcja', 'Szczegóły']];
-    for (const l of (data as unknown as Row[]) ?? []) {
+    for (const l of data) {
       const hint = auditHint(l.metadata) ?? (typeof l.metadata?.kind === 'string' ? l.metadata.kind : '');
       rows.push([
-        format(new Date(l.created_at), 'yyyy-MM-dd HH:mm:ss'),
+        plStamp(l.created_at),
         l.actor?.full_name ?? (typeof l.metadata?.by === 'string' ? l.metadata.by : ''),
         actionLabels[l.action] ?? l.action,
         hint ?? '',
       ]);
     }
 
-    downloadCsv(`audyt-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(rows));
+    downloadCsv(`audyt-${plInputs(new Date()).date}.csv`, toCsv(rows));
     setBusy(false);
   };
 

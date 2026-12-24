@@ -27,7 +27,8 @@ export async function generateProtocol(slug: string, sessionId: string): Promise
   if (!ctx) return { error: 'Brak uprawnień' };
 
   const supabase = await createServerSupabase();
-  const data = await loadProtocolData(supabase, sessionId, ctx.organId);
+  const data = await loadProtocolData(supabase, sessionId, ctx.organId).catch((e) => { console.error(e); return undefined; });
+  if (data === undefined) return { error: 'Nie udało się wczytać wszystkich danych posiedzenia. Protokół nie został zmieniony, spróbuj ponownie.' };
   if (!data) return { error: 'Nie znaleziono posiedzenia' };
   const body = buildProtocolMarkdown(data);
 

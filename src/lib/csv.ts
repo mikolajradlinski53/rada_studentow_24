@@ -1,10 +1,14 @@
-/** RFC-4180-ish CSV serialization. */
+/**
+ * CSV for a Polish Excel: semicolons (a comma would put everything in one column),
+ * and text that would run as a formula gets an apostrophe.
+ */
 export function toCsv(rows: (string | number | null | undefined)[][]): string {
   const esc = (v: string | number | null | undefined) => {
-    const s = v == null ? '' : String(v);
-    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    let s = v == null ? '' : String(v);
+    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  return rows.map((r) => r.map(esc).join(',')).join('\r\n');
+  return rows.map((r) => r.map(esc).join(';')).join('\r\n');
 }
 
 /** Triggers a browser download of CSV text (BOM prepended for Excel/UTF-8). */

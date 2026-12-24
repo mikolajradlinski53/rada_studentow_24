@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { CalendarSync, Check, Copy, RefreshCw } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { failed } from '@/lib/notify';
 import { copyText } from '@/lib/share';
 
 /** Personal webcal subscription: all sittings land (and update) in the phone's calendar. */
@@ -11,6 +12,7 @@ export function CalendarFeed() {
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [origin, setOrigin] = useState('');
+  const [broken, setBroken] = useState(false);
 
   useEffect(() => {
     const supabase = createClient();
@@ -22,6 +24,7 @@ export function CalendarFeed() {
       if (data) { setToken(data.token); return; }
       const { data: created } = await supabase.from('calendar_tokens').insert({ profile_id: user.id }).select('token').single();
       setToken(created?.token ?? null);
+      setBroken(!created);
     })();
   }, []);
 
@@ -34,9 +37,12 @@ export function CalendarFeed() {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (user) {
-      await supabase.from('calendar_tokens').delete().eq('profile_id', user.id);
+      // The old link may have leaked: say so if it still works.
+      const { error } = await supabase.from('calendar_tokens').delete().eq('profile_id', user.id);
+      if (failed(error, 'Nie udało się zmienić linku. Stary nadal działa.')) { setBusy(false); return; }
       const { data } = await supabase.from('calendar_tokens').insert({ profile_id: user.id }).select('token').single();
       setToken(data?.token ?? null);
+      setBroken(!data);
     }
     setBusy(false);
   };
@@ -71,6 +77,8 @@ export function CalendarFeed() {
             <RefreshCw className="h-3.5 w-3.5" /> Wygeneruj nowy link
           </button>
         </div>
+      ) : broken ? (
+        <p className="mt-4 text-[13px] text-zinc-400">Nie udało się przygotować linku. Odśwież stronę.</p>
       ) : (
         <div className="mt-4 h-11 animate-pulse rounded-xl bg-zinc-800/70" />
       )}
