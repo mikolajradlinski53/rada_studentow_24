@@ -1,63 +1,28 @@
-import { test, expect, type Browser, type Page } from '@playwright/test';
-import { assertLocalApp, createCouncil, totp, SLUG, type Account } from './setup';
+import { test, expect, type Page } from '@playwright/test';
+import { BEAMER, DESKTOP, PHONE, assertLocalApp, createCouncil, openDevice, signIn, totp, watch } from './setup';
+
+const SLUG = 'proba';
 
 // A whole sitting, everyone on their own device. Same steps as docs/proba-posiedzenia.md.
-const PHONE = { width: 390, height: 844 };
-const DESKTOP = { width: 1280, height: 900 };
-const BEAMER = { width: 1920, height: 1080 };
-
 const problems: string[] = [];
-
-/** Confirms the app's questions; error alerts, crashes and CSP blocks fail the test. */
-function watch(page: Page, who: string) {
-  page.on('dialog', (d) => {
-    if (d.type() === 'alert') problems.push(`${who}: komunikat „${d.message()}”`);
-    void d.accept();
-  });
-  page.on('pageerror', (e) => problems.push(`${who}: ${e.message}`));
-  page.on('console', (m) => {
-    if (m.type() === 'error' && m.text().includes('Content Security Policy')) problems.push(`${who}: ${m.text()}`);
-  });
-}
-
-async function device(browser: Browser, who: string, viewport = PHONE) {
-  const context = await browser.newContext({ viewport });
-  // No outside traffic: the player only has to be allowed and embedded.
-  await context.route('https://www.youtube.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<p>film</p>' }));
-  const page = await context.newPage();
-  watch(page, who);
-  return page;
-}
-
-async function signIn(page: Page, a: Account) {
-  await page.goto('/login');
-  const submit = page.getByRole('button', { name: 'Zaloguj się' });
-  await expect(async () => { // typing before hydration is lost
-    await page.locator('#email').fill('');
-    await page.locator('#email').fill(a.email);
-    await page.locator('#password').fill('');
-    await page.locator('#password').fill(a.password);
-    await expect(submit).toBeEnabled({ timeout: 1000 });
-  }).toPass();
-  await submit.click();
-}
 
 test('posiedzenie od zaproszenia do zamknięcia', async ({ browser, baseURL }) => {
   await assertLocalApp(baseURL!);
-  const council = await createCouncil();
+  const council = await createCouncil({ slug: SLUG, short: 'RP', names: ['Ala Pierwsza', 'Bartek Drugi', 'Celina Trzecia', 'Darek Czwarty', 'Ewa Piąta'] });
+  const device = (who: string, viewport = PHONE) => openDevice(browser, who, problems, viewport);
   const names = council.councillors.map((c) => c.name);
   const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) });
 
-  const chair = await device(browser, 'przewodnicząca', DESKTOP);
-  const members = await Promise.all(names.map((n) => device(browser, n)));
+  const chair = await device('przewodnicząca', DESKTOP);
+  const members = await Promise.all(names.map((n) => device(n)));
   const [ala, bartek, , , ewa] = members;
   const voters = members.slice(0, 4); // Ewa stays absent
-  let kr = await device(browser, 'KR');
+  let kr = await device('KR');
   let sitting = '';
   let guestLink = '';
 
   await test.step('KR musi włączyć 2FA, a potem loguje się z kodem', async () => {
-    await signIn(kr, council.kr);
+    await signIn(kr, council.kr!);
     await kr.waitForURL('**/weryfikacja');
     await kr.getByRole('button', { name: 'Włącz logowanie dwuetapowe' }).click();
     await expect(kr.getByAltText('Kod QR do zeskanowania w aplikacji z kodami')).toBeVisible();
@@ -66,8 +31,8 @@ test('posiedzenie od zaproszenia do zamknięcia', async ({ browser, baseURL }) =
     await kr.locator('#mfa-code').fill(totp(secret));
     await kr.waitForURL(`**/${SLUG}/sessions`);
 
-    kr = await device(browser, 'KR, drugie urządzenie');
-    await signIn(kr, council.kr);
+    kr = await device('KR, drugie urządzenie');
+    await signIn(kr, council.kr!);
     await kr.waitForURL('**/weryfikacja');
     await expect(kr.getByRole('heading', { name: 'Wpisz kod z aplikacji' })).toBeVisible();
     await kr.goto(`/${SLUG}/sessions`); // the password alone opens nothing
@@ -127,8 +92,8 @@ test('posiedzenie od zaproszenia do zamknięcia', async ({ browser, baseURL }) =
   });
 
   const projector = await chair.context().newPage();
-  watch(projector, 'rzutnik');
-  const guest = await device(browser, 'komisja skrutacyjna');
+  watch(projector, 'rzutnik', problems);
+  const guest = await device('komisja skrutacyjna');
 
   await test.step('Otwarcie, rzutnik i lista obecności', async () => {
     await chair.reload();
@@ -155,7 +120,7 @@ test('posiedzenie od zaproszenia do zamknięcia', async ({ browser, baseURL }) =
     await guest.getByRole('button', { name: 'Wejdź' }).click();
     await guest.waitForURL(`**/${SLUG}/komisja/${sitting}`);
     await expect(guest.getByText('Nic do ogłoszenia.', { exact: false })).toBeVisible();
-    const thief = await device(browser, 'drugie użycie linku');
+    const thief = await device('drugie użycie linku');
     await thief.goto(guestLink);
     await thief.getByRole('button', { name: 'Wejdź' }).click();
     await expect(thief.getByText('Link wygasł albo był już użyty.', { exact: false })).toBeVisible();
@@ -226,7 +191,7 @@ test('posiedzenie od zaproszenia do zamknięcia', async ({ browser, baseURL }) =
     await chair.getByPlaceholder('https://youtube.com/watch?v=', { exact: false }).fill('https://www.youtube.com/watch?v=aaaaaaaaaaa');
     await chair.getByRole('button', { name: 'Zapisz', exact: true }).click();
     await expect(ala.locator('iframe[title="Transmisja"]')).toBeVisible();
-    const viewer = await device(browser, 'widz', DESKTOP);
+    const viewer = await device('widz', DESKTOP);
     await viewer.goto(`/${SLUG}/transmisja/${sitting}`);
     await expect(viewer.getByRole('heading', { name: 'Posiedzenie próbne' })).toBeVisible();
     await expect(viewer.locator('iframe[title="Transmisja"]')).toHaveAttribute('src', /embed\/aaaaaaaaaaa/);

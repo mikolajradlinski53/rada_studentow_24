@@ -1,0 +1,130 @@
+import { test, expect, type Page, type WebSocketRoute } from '@playwright/test';
+import { BEAMER, DESKTOP, assertLocalApp, createCouncil, database, openDevice, signIn, watch } from './setup';
+
+// The bad day in the room: 20 phones at once, some lose the network mid-vote.
+const SLUG = 'awaria';
+const names = Array.from({ length: 20 }, (_, i) => `Osoba ${String(i + 1).padStart(2, '0')}`);
+
+/** Cuts a page off: HTTP fails and the live socket drops, as when a phone loses wi-fi. */
+async function network(page: Page) {
+  let down = false;
+  const sockets = new Set<WebSocketRoute>();
+  await page.routeWebSocket(/\/realtime\//, (ws) => {
+    if (down) { void ws.close(); return; }
+    ws.connectToServer();
+    sockets.add(ws);
+  });
+  return {
+    async off() { down = true; await page.context().setOffline(true); for (const s of sockets) await s.close(); sockets.clear(); },
+    async on() { down = false; await page.context().setOffline(false); },
+  };
+}
+
+test('20 telefonów i zrywająca się sieć', async ({ browser, baseURL }) => {
+  await assertLocalApp(baseURL!);
+  const problems: string[] = [];
+  const council = await createCouncil({ slug: SLUG, short: 'RA', names, kr: false });
+  const db = database();
+
+  // The sitting is already under way, everyone is present.
+  const { data: sitting, error } = await db.from('sessions').insert({
+    organ_id: council.organId, term_id: council.termId, title: 'Trudny dzień', status: 'in_progress', attendance_mode: 'chair',
+    scheduled_at: new Date().toISOString(), opened_at: new Date().toISOString(), chaired_by: council.chair.id,
+  }).select('id').single();
+  if (error) throw error;
+  const id = sitting.id as string;
+  for (const [table, rows] of [
+    ['agenda_items', [{ session_id: id, position: 1, title: 'Budżet', item_type: 'resolution', vote_type: 'open' }]],
+    ['attendance', council.councillors.map((c) => ({ session_id: id, mandate_id: c.mandateId, status: 'present' }))],
+  ] as const) {
+    const res = await db.from(table).insert(rows as never);
+    if (res.error) throw res.error;
+  }
+
+  const chair = await openDevice(browser, 'przewodnicząca', problems, DESKTOP);
+  await signIn(chair, council.chair);
+  await chair.waitForURL(`**/${SLUG}/sessions`);
+  await chair.goto(`/${SLUG}/sessions/${id}/live`);
+  const projector = await chair.context().newPage();
+  watch(projector, 'rzutnik', problems);
+  const projectorNet = await network(projector);
+  await projector.setViewportSize(BEAMER);
+  await projector.goto(`/${SLUG}/projector/${id}`);
+
+  const phones = await Promise.all(council.councillors.map(async (c) => {
+    const page = await openDevice(browser, c.name, problems);
+    const net = await network(page);
+    await signIn(page, c);
+    await page.waitForURL(`**/${SLUG}/sessions`, { timeout: 60_000 });
+    await page.goto(`/${SLUG}/sessions/${id}/live`);
+    await expect(page.getByText('Jesteś obecny/a')).toBeVisible({ timeout: 60_000 });
+    return { page, net };
+  }));
+  const yes = (p: Page) => p.getByRole('button', { name: 'ZA', exact: true });
+  const done = (p: Page) => p.getByText('Głos oddany');
+  const lost = phones.slice(17);
+
+  await test.step('Otwarcie głosowania dociera do wszystkich telefonów z siecią', async () => {
+    await Promise.all(lost.map((p) => p.net.off()));
+    const started = Date.now();
+    await chair.getByRole('button', { name: 'Głosuj jawnie' }).click();
+    const times = await Promise.all(phones.slice(0, 17).map(async (p) => { await expect(yes(p.page)).toBeVisible(); return Date.now() - started; }));
+    console.log(`Głosowanie widoczne na 17 telefonach po ${Math.min(...times)}-${Math.max(...times)} ms`);
+  });
+
+  await test.step('Telefon po powrocie sieci sam pokazuje głosowanie', async () => {
+    for (const p of lost) await expect(yes(p.page)).toHaveCount(0);
+    await Promise.all(lost.map((p) => p.net.on()));
+    await Promise.all(lost.map((p) => expect(yes(p.page)).toBeVisible({ timeout: 30_000 })));
+  });
+
+  await test.step('Głos wysłany bez sieci: komunikat i druga próba', async () => {
+    const { page, net } = phones[16];
+    await yes(page).click();
+    await net.off();
+    await page.getByRole('button', { name: 'Potwierdzam' }).click();
+    await expect.poll(() => problems.filter((x) => x.includes('Nie udało się oddać głosu')).length).toBe(1);
+    await expect(done(page)).toHaveCount(0);
+    await net.on();
+    await yes(page).click();
+    await page.getByRole('button', { name: 'Potwierdzam' }).click();
+    await expect(done(page)).toBeVisible();
+  });
+
+  await test.step('Głos dotarł, ale odpowiedź zginęła: telefon wie, że zagłosował', async () => {
+    const { page } = phones[15];
+    await page.route('**/rpc/cast_ballot', async (r) => { await r.fetch(); await r.abort(); }, { times: 1 });
+    await yes(page).click();
+    await page.getByRole('button', { name: 'Potwierdzam' }).click();
+    await expect(done(page)).toBeVisible();
+    await expect(yes(page)).toHaveCount(0);
+  });
+
+  await test.step('Reszta głosuje jednocześnie, odświeżenie nie daje drugiego głosu', async () => {
+    const rest = phones.filter((_, i) => i !== 15 && i !== 16);
+    await Promise.all(rest.map(async ({ page }, i) => {
+      await page.getByRole('button', { name: i < 5 ? 'PRZECIW' : 'ZA', exact: true }).click();
+      await page.getByRole('button', { name: 'Potwierdzam' }).click();
+      await expect(done(page)).toBeVisible({ timeout: 30_000 });
+    }));
+    await expect(chair.getByText('Wszyscy obecni zagłosowali')).toBeVisible();
+    await phones[0].page.reload();
+    await expect(done(phones[0].page)).toBeVisible();
+    await expect(yes(phones[0].page)).toHaveCount(0);
+  });
+
+  await test.step('Rzutnik bez sieci w chwili zamknięcia sam pokazuje wynik', async () => {
+    await projectorNet.off();
+    await chair.getByRole('button', { name: 'Zakończ głosowanie' }).click();
+    await expect(chair.getByText('Kto jak głosował').first()).toBeVisible();
+    await expect(projector.getByText('Przyjęto', { exact: true })).toHaveCount(0);
+    await projectorNet.on();
+    await expect(projector.getByText('Przyjęto', { exact: true })).toBeVisible({ timeout: 30_000 });
+  });
+
+  // What counts in the end: every person once.
+  const { data: vote } = await db.from('votes').select('id, votes_for, votes_against, result').eq('session_id', id).single();
+  const { count } = await db.from('ballots').select('id', { count: 'exact', head: true }).eq('vote_id', vote!.id);
+  expect({ ...vote, id: undefined, count }).toEqual({ id: undefined, votes_for: 15, votes_against: 5, result: 'passed', count: 20 });
+  expect(problems.filter((x) => !x.includes('Nie udało się oddać głosu'))).toEqual([]);
+});

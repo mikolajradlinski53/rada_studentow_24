@@ -14,7 +14,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  posiedzenie:
+  proba:
+    name: ${{ matrix.scenariusz }}
+    strategy:
+      fail-fast: false
+      matrix:
+        scenariusz: [posiedzenie, awaria]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -39,11 +44,11 @@ jobs:
             echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
           } >> "$GITHUB_ENV"
       - run: npm run build
-      - run: npm run e2e
+      - run: npm run e2e -- ${{ matrix.scenariusz }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: proba-posiedzenia
+          name: proba-${{ matrix.scenariusz }}
           path: |
             test-results
             playwright-report

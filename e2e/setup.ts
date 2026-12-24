@@ -1,10 +1,51 @@
 import { createHmac, randomBytes } from 'node:crypto';
+import { expect, type Browser, type Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 
-export const SLUG = 'proba';
-export const COUNCILLORS = ['Ala Pierwsza', 'Bartek Drugi', 'Celina Trzecia', 'Darek Czwarty', 'Ewa Piąta'];
-export type Account = { email: string; password: string; name: string };
-export type Council = { chair: Account; kr: Account; councillors: Account[] };
+export const PHONE = { width: 390, height: 844 };
+export const DESKTOP = { width: 1280, height: 900 };
+export const BEAMER = { width: 1920, height: 1080 };
+
+export type Account = { id: string; mandateId: string; email: string; password: string; name: string };
+export type Council = { organId: string; termId: string; chair: Account; kr: Account | null; councillors: Account[] };
+
+export const database = () => createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
+/** Confirms the app's questions; error alerts, crashes and CSP blocks land in `problems`. */
+export function watch(page: Page, who: string, problems: string[]) {
+  page.on('dialog', (d) => {
+    if (d.type() === 'alert') problems.push(`${who}: komunikat „${d.message()}”`);
+    void d.accept();
+  });
+  page.on('pageerror', (e) => problems.push(`${who}: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error' && m.text().includes('Content Security Policy')) problems.push(`${who}: ${m.text()}`);
+  });
+}
+
+export async function openDevice(browser: Browser, who: string, problems: string[], viewport = PHONE) {
+  const context = await browser.newContext({ viewport });
+  // No outside traffic: the player only has to be allowed and embedded.
+  await context.route('https://www.youtube.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<p>film</p>' }));
+  const page = await context.newPage();
+  watch(page, who, problems);
+  return page;
+}
+
+export async function signIn(page: Page, a: Account) {
+  await page.goto('/login');
+  const submit = page.getByRole('button', { name: 'Zaloguj się' });
+  await expect(async () => { // typing before hydration is lost
+    await page.locator('#email').fill('');
+    await page.locator('#email').fill(a.email);
+    await page.locator('#password').fill('');
+    await page.locator('#password').fill(a.password);
+    await expect(submit).toBeEnabled({ timeout: 1000 });
+  }).toPass();
+  await submit.click();
+}
 
 /** The build has the database address baked in: check what the app really talks to. */
 export async function assertLocalApp(baseURL: string) {
@@ -15,33 +56,31 @@ export async function assertLocalApp(baseURL: string) {
   }
 }
 
-/** A made-up organisation: 5 seats (quorum 3), a chair without a vote and one KR member. */
-export async function createCouncil(): Promise<Council> {
-  const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+/** A made-up organisation: a seat per councillor, a chair without a vote, one KR member unless `kr` is false. */
+export async function createCouncil({ slug, short, names, kr = true }: { slug: string; short: string; names: string[]; kr?: boolean }): Promise<Council> {
+  const db = database();
   const insert = async (table: string, row: Record<string, unknown>) => {
     const { data, error } = await db.from(table).insert(row).select('id').single();
     if (error) throw new Error(`${table}: ${error.message}`);
     return data.id as string;
   };
-  const orgId = await insert('organizations', { name: 'Rada Próbna', slug: SLUG, enabled_modules: ['sessions', 'resolutions', 'audit'] });
-  const organId = await insert('organs', { org_id: orgId, name: 'Rada Próbna', short_name: 'RP', total_seats: COUNCILLORS.length });
+  const orgId = await insert('organizations', { name: 'Rada Próbna', slug, enabled_modules: ['sessions', 'resolutions', 'audit'] });
+  const organId = await insert('organs', { org_id: orgId, name: 'Rada Próbna', short_name: short, total_seats: names.length });
   const termId = await insert('terms', { organ_id: organId, label: '2026-2027', starts_at: '2026-10-01', ends_at: '2027-09-30', is_active: true });
 
   const person = async (name: string, login: string, role: string): Promise<Account> => {
-    const account = { email: `${login}@example.test`, password: randomBytes(12).toString('base64url'), name };
-    const { data, error } = await db.auth.admin.createUser({
-      email: account.email, password: account.password, email_confirm: true, user_metadata: { full_name: name },
-    });
+    const email = `${slug}-${login}@example.test`;
+    const password = randomBytes(12).toString('base64url');
+    const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: name } });
     if (error) throw new Error(`${login}: ${error.message}`);
-    await insert('mandates', { term_id: termId, profile_id: data.user.id, role });
-    return account;
+    const mandateId = await insert('mandates', { term_id: termId, profile_id: data.user.id, role });
+    return { id: data.user.id, mandateId, email, password, name };
   };
   return {
+    organId, termId,
     chair: await person('Olga Przewodnicząca', 'przewodniczaca', 'chair'),
-    kr: await person('Robert Rewizyjny', 'rewizja', 'auditor'),
-    councillors: await Promise.all(COUNCILLORS.map((n, i) => person(n, `radny${i + 1}`, 'member'))),
+    kr: kr ? await person('Robert Rewizyjny', 'rewizja', 'auditor') : null,
+    councillors: await Promise.all(names.map((n, i) => person(n, `radny${i + 1}`, 'member'))),
   };
 }
 
