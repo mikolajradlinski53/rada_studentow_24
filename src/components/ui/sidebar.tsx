@@ -73,10 +73,11 @@ function useLiveSessionId(organId: string) {
     const supabase = createClient();
     const load = () =>
       supabase.from('sessions').select('id').eq('organ_id', organId).eq('status', 'in_progress').eq('kind', 'sitting')
+        .order('trial_seats', { nullsFirst: true }) // a rehearsal never hides a real sitting
         .order('opened_at', { ascending: false }).limit(1).maybeSingle()
         .then(({ data }) => setLiveId(data?.id ?? null));
     load();
-    return subscribeTopic(supabase, `organ:${organId}`, () => { void load(); });
+    return subscribeTopic(supabase, `organ:${organId}`, () => { void load(); }, () => { void load(); });
   }, [organId]);
 
   return liveId;

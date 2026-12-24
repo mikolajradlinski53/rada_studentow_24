@@ -25,6 +25,7 @@ export default function NewSessionPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [type, setType] = useState<(typeof TYPES)[number]['value']>('regular');
+  const [trial, setTrial] = useState(false);
   const [mode, setMode] = useState<(typeof MODES)[number]['value']>('in_person');
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -71,6 +72,7 @@ export default function NewSessionPage() {
         scheduled_at: scheduledAt,
         location: ((form.get('location') as string) || '').trim() || null,
         status: 'scheduled',
+        trial_seats: trial ? Number(form.get('trial_seats')) : null,
         chaired_by: user.id,
         created_by: user.id,
       })
@@ -126,6 +128,28 @@ export default function NewSessionPage() {
             Miejsce <span className="font-normal text-zinc-600">(opcjonalnie)</span>
           </label>
           <input id="location" name="location" type="text" placeholder="np. Sala Senatu, bud. A" className={field} />
+        </div>
+
+        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
+          <label className="flex cursor-pointer items-start gap-3">
+            <input type="checkbox" checked={trial} onChange={(e) => setTrial(e.target.checked)}
+              className="mt-0.5 h-5 w-5 shrink-0 rounded accent-indigo-600" />
+            <span>
+              <span className="block text-[15px] font-medium text-zinc-100">Posiedzenie próbne</span>
+              <span className="mt-0.5 block text-[13px] leading-relaxed text-zinc-500">
+                Trening bez skutków: nie tworzy uchwał, nie liczy się do frekwencji i można je potem usunąć.
+              </span>
+            </span>
+          </label>
+          {trial && (
+            <div className="mt-4 space-y-2">
+              <label htmlFor="trial_seats" className="block px-1 text-[13px] font-medium text-zinc-400">Ilu radnych bierze udział</label>
+              <input id="trial_seats" name="trial_seats" type="number" min={2} max={100} required defaultValue={5} inputMode="numeric" className={field} />
+              <p className="px-1 text-[13px] text-zinc-500">
+                Od tej liczby zależy kworum. Powiadomienia dostaną tylko osoby, które klikną „Będę” albo są na liście obecności.
+              </p>
+            </div>
+          )}
         </div>
 
         {error && <p role="alert" className="px-1 text-sm text-red-400">{error}</p>}

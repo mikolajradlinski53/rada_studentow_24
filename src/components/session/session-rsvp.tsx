@@ -33,10 +33,11 @@ export function SessionRsvpCard({
   // Live: others' answers appear without reload.
   useEffect(() => {
     const supabase = createClient();
-    return subscribeTopic(supabase, `rsvp:${sessionId}`, () => {
+    const load = () => {
       supabase.from('session_rsvps').select('*').eq('session_id', sessionId)
-        .then(({ data }) => setRows((data as SessionRsvp[]) ?? []));
-    });
+        .then(({ data }) => { if (data) setRows(data as SessionRsvp[]); });
+    };
+    return subscribeTopic(supabase, `rsvp:${sessionId}`, load, load);
   }, [sessionId]);
 
   const mine = rows.find((r) => r.mandate_id === myMandateId) ?? null;

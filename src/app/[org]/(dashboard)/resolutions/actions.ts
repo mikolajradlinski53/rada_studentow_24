@@ -24,7 +24,7 @@ export async function createResolutionFromVote(slug: string, voteId: string): Pr
 
   const { data: vote } = await supabase
     .from('votes')
-    .select('id, title, result, session_id, vote_kind, floor_request_id, item:agenda_items(title, description), session:sessions(term_id, organ:organs(resolution_prefix, resolution_pattern, short_name, org_id), term:terms(label))')
+    .select('id, title, result, session_id, vote_kind, floor_request_id, item:agenda_items(title, description), session:sessions(term_id, trial_seats, organ:organs(resolution_prefix, resolution_pattern, short_name, org_id), term:terms(label))')
     .eq('id', voteId)
     .maybeSingle();
   if (!vote) return { error: 'Nie znaleziono głosowania' };
@@ -39,9 +39,11 @@ export async function createResolutionFromVote(slug: string, voteId: string): Pr
 
   const session = vote.session as unknown as {
     term_id: string;
+    trial_seats?: number | null;
     organ?: { resolution_prefix?: string; resolution_pattern?: string; short_name?: string; org_id?: string };
     term?: { label?: string };
   };
+  if (session.trial_seats) return { error: 'Posiedzenie próbne nie tworzy uchwał' };
   const termId = session.term_id;
 
   const { data: number, error: numErr } = await supabase.rpc('next_resolution_number', { p_term_id: termId });

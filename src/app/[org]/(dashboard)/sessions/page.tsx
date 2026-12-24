@@ -188,6 +188,9 @@ function SessionRow({ s, org }: { s: Session; org: string }) {
             {live && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />}
             {status.label}
           </span>
+          {!!s.trial_seats && (
+            <span className="rounded-full bg-sky-900/40 px-2 py-0.5 text-[11px] font-medium text-sky-300">Próba</span>
+          )}
           {circular && (
             <span className="rounded-full bg-indigo-900/40 px-2 py-0.5 text-[11px] font-medium text-indigo-300">Obiegowe</span>
           )}

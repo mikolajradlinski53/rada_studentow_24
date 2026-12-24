@@ -257,7 +257,7 @@ export function useLiveSession(sessionId: string): LiveSessionData {
       if (event === 'floor_request' && applyFloor(payload.op, payload.row as unknown as FloorRequest)) return;
       if (event === 'vote_candidate') { applyCandidate(payload.op, payload.row as unknown as VoteCandidate); return; }
       kick();
-    });
+    }, kick);
     return () => { clearTimeout(timer); unsubscribe(); };
   }, [sessionId, supabase, refetch]);
 

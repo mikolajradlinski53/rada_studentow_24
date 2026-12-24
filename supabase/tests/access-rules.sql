@@ -10,7 +10,7 @@ create or replace function mfa_enforced() returns boolean language sql immutable
 do $$
 declare
   v_term uuid; v_organ uuid; v_org uuid; v_old uuid; p uuid[]; m uuid[]; oldm uuid;
-  s uuid[] := '{}'; v uuid[] := '{}'; x uuid; y uuid; cand uuid; pend uuid; appr uuid; f1 uuid; f2 uuid; sa uuid; i int;
+  s uuid[] := '{}'; v uuid[] := '{}'; x uuid; y uuid; cand uuid; pend uuid; appr uuid; f1 uuid; f2 uuid; sa uuid; trial uuid; i int;
 begin
   select t.id, t.organ_id, o.org_id into v_term, v_organ, v_org
   from terms t join organs o on o.id = t.organ_id where t.is_active limit 1;
@@ -103,6 +103,32 @@ begin
   (44, 'audit: chair closes the vote', 'ok', p[6], format('select log_audit(''vote.closed'',''vote'',%L)', v[1])),
   (45, 'audit: unknown action', 'ok', p[6], format('select log_audit(''made.up'',''vote'',%L)', v[1]));
 
+  -- A finished rehearsal chaired by person 6, for 5 people; 1 said yes, 2 said no.
+  insert into sessions (organ_id, term_id, title, scheduled_at, status, chaired_by, trial_seats)
+  values (v_organ, v_term, 'rehearsal', now(), 'in_progress', p[6], 5) returning id into trial;
+  insert into agenda_items (session_id, position, title) values (trial, 1, 'probe');
+  insert into votes (session_id, title, status, result, results_announced_at) values (trial, 'probe', 'closed', 'passed', now());
+  insert into session_rsvps (session_id, mandate_id, status) values (trial, m[1], 'yes'), (trial, m[2], 'no');
+  insert into push_subscriptions (profile_id, endpoint, p256dh, auth) values (p[1], 'probe-yes', 'x', 'x'), (p[2], 'probe-no', 'x', 'x');
+  insert into mandates (term_id, profile_id, role, is_active) values (v_old, p[2], 'chair', true);
+
+  insert into cases (n, step, expected, uid, q) values
+  (80, 'trial: name says so', 'ok', p[1], format('select 1 from sessions where id=%L and title=''Próba: rehearsal''', trial)),
+  (81, 'trial: quorum of 5 people is 3', 'ok', p[1], format('select 1 where (calculate_quorum(%L)->>''required'')::int=3', trial)),
+  (82, 'trial: chair turns a real sitting into one', 'trial_is_fixed', p[6], format('update sessions set trial_seats=2 where id=%L', s[1])),
+  (83, 'trial: chair makes it real', 'trial_is_fixed', p[6], format('update sessions set trial_seats=null where id=%L', trial)),
+  (84, 'trial: no resolution by itself', 'rows=0', p[6], format('select 1 from resolutions where session_id=%L', trial)),
+  (85, 'trial: no resolution by hand', 'trial_has_no_resolutions', p[6], format('insert into resolutions(session_id,term_id,number,signature,title) values(%L,%L,9999,''x'',''x'')', trial, v_term)),
+  (86, 'trial: notifies who said yes, not who said no', 'ok', p[6], format('with c as materialized (select sub_endpoint e from claim_push_broadcast(''session_opened'',%L)) select 1 where exists(select 1 from c where e=''probe-yes'') and not exists(select 1 from c where e=''probe-no'')', trial)),
+  (87, 'real sitting: notifies both', 'ok', p[6], format('with c as materialized (select sub_endpoint e from claim_push_broadcast(''session_opened'',%L)) select 1 where (select count(*) from c where e in (''probe-yes'',''probe-no''))=2', s[1])),
+  (88, 'trial: councillor deletes it', 'not_authorized', p[1], format('select delete_trial_session(%L)', trial)),
+  (89, 'trial: inactive mandate deletes it', 'not_authorized', p[4], format('select delete_trial_session(%L)', trial)),
+  (90, 'trial: chair of another term deletes it', 'not_authorized', p[2], format('select delete_trial_session(%L)', trial)),
+  (91, 'trial: chair deletes a real sitting', 'not_a_trial', p[6], format('select delete_trial_session(%L)', s[1])),
+  (92, 'trial: chair deletes it', 'ok', p[6], format('select delete_trial_session(%L)', trial)),
+  (93, 'trial: gone', 'rows=0', p[6], format('select 1 from sessions where id=%L', trial)),
+  (94, 'real sitting: still there', 'ok', p[6], format('select 1 from sessions where id=%L', s[1]));
+
   insert into cases (n, step, expected, uid, aal, q) values
   (60, '2FA: KR without it must enroll', 'ok', p[7], 'aal1', 'select 1 where mfa_status()=''enroll'''),
   (61, '2FA: KR without it reads nothing', 'rows=0', p[7], 'aal1', format('select 1 from sessions where id=%L', s[1])),
@@ -141,6 +167,10 @@ select 50, 'audit: exactly the two honest entries, no choice', 'ballot.cast {"vo
 from (select coalesce(string_agg(a.action || ' ' || a.metadata, ', ' order by a.action), '-') g
       from audit_log a join votes v on v.id = a.target_id join sessions s on s.id = v.session_id
       where s.title = 'probe' and a.created_at = now()) q;
+
+insert into probe_out
+select 95, 'audit: the deleted trial leaves one entry', '1', count(*)::text, count(*) = 1
+from audit_log where action = 'session.trial_deleted' and metadata->>'item' = 'Próba: rehearsal' and created_at = now();
 
 select * from probe_out order by n;
 rollback;

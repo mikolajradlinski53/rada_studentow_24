@@ -108,6 +108,8 @@ export interface Session {
   kind?: 'sitting' | 'circular';
   /** Per-turn speaking limit; null = no limit (migration 020). */
   speech_limit_seconds?: number | null;
+  /** Trial sitting: its number of seats (migration 054); null = a real one. */
+  trial_seats?: number | null;
   attendance_mode: AttendanceMode;
   stream_url: string | null;
   status: SessionStatus;

@@ -29,6 +29,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
       .select('id, title, scheduled_at, location, status, organ:organs(name, org:organizations(slug))')
       .in('term_id', termIds)
       .neq('status', 'draft')
+      .is('trial_seats', null)
       .gte('scheduled_at', since)
       .order('scheduled_at');
     const origin = new URL(request.url).origin;

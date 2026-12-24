@@ -5,6 +5,7 @@ import { clsx } from 'clsx';
 import { CalendarDays, CalendarPlus, ChevronLeft, FileText, MapPin, Radio, ScrollText, Users } from 'lucide-react';
 import { AgendaEditor } from '@/components/session/agenda-editor';
 import { StartSessionButtonClient } from '@/components/session/start-session-button';
+import { DeleteTrialButton } from '@/components/session/delete-trial-button';
 import { CreateResolutionButton } from '@/components/session/create-resolution-button';
 import { getOrgContext } from '@/lib/org';
 import { isVotingRole } from '@/lib/roles';
@@ -74,8 +75,9 @@ export default async function SessionDetailPage({
     .map((m) => ({ mandateId: m.id, name: m.profile?.full_name ?? '-' }))
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   const organQ = (session as { organ?: { total_seats?: number; quorum_type?: string; quorum_value?: number | null } }).organ;
-  const seats = organQ?.total_seats ?? voters.length;
-  const required = organQ?.quorum_type === 'two_thirds' ? Math.ceil((seats * 2) / 3)
+  const trial = !!session.trial_seats;
+  const seats = session.trial_seats ?? organQ?.total_seats ?? voters.length;
+  const required = trial ? Math.floor(seats / 2) + 1 : organQ?.quorum_type === 'two_thirds' ? Math.ceil((seats * 2) / 3)
     : organQ?.quorum_type === 'custom' && organQ.quorum_value ? Number(organQ.quorum_value)
     : Math.floor(seats / 2) + 1;
 
@@ -97,6 +99,7 @@ export default async function SessionDetailPage({
             {isLive && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />}
             {status.label}
           </span>
+          {trial && <span className="rounded-full bg-sky-900/40 px-2.5 py-0.5 text-[12px] font-medium text-sky-300">Próba</span>}
           {session.session_type === 'extraordinary' && (
             <span className="rounded-full border border-amber-800/80 px-2.5 py-0.5 text-[12px] text-amber-400">Nadzwyczajne</span>
           )}
@@ -170,7 +173,7 @@ export default async function SessionDetailPage({
       </section>
 
       {/* Resolutions from passed votes */}
-      {(passedVotes?.length ?? 0) > 0 && (
+      {!trial && (passedVotes?.length ?? 0) > 0 && (
         <section className="mt-8">
           <h2 className="mb-2.5 text-[13px] font-medium uppercase tracking-wide text-zinc-500">Uchwały</h2>
           <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/50">
@@ -201,6 +204,8 @@ export default async function SessionDetailPage({
           </div>
         </section>
       )}
+
+      {trial && canManage && <DeleteTrialButton org={org} sessionId={session.id} />}
     </div>
   );
 }

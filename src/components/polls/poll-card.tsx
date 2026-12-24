@@ -51,7 +51,7 @@ export function PollCard({ poll, myMandateId, canManage, voters }: { poll: Poll;
   useEffect(() => {
     const t = setTimeout(() => { void load(); }, 0);
     const supabase = createClient();
-    const unsubscribe = subscribeTopic(supabase, `poll:${poll.id}`, () => { void load(); });
+    const unsubscribe = subscribeTopic(supabase, `poll:${poll.id}`, () => { void load(); }, () => { void load(); });
     return () => { clearTimeout(t); unsubscribe(); };
   }, [poll.id, load]);
 

@@ -6,15 +6,17 @@ telefony, powiadomienia, wi-fi na sali i rzutnik.
 
 ## Przed próbą
 
-**Nie róbcie próby w prawdziwej Radzie.** Przyjęta uchwała zajmuje kolejny numer,
-a powiadomienia dostaną wszyscy radni. Załóżcie osobną organizację:
+Róbcie próbę w swojej Radzie, ale jako **posiedzenie próbne**. Przy tworzeniu
+posiedzenia zaznaczcie „Posiedzenie próbne” i wpiszcie, ilu radnych bierze udział
+(w tym scenariuszu 5, więc kworum to 3 osoby). Taka próba:
 
-1. Superadmin wchodzi w `/superadmin` i tworzy organizację, np. „Trening Rady”,
-   adres `trening`, **5 miejsc w składzie** (kworum: 3 osoby).
-   Nazwa powinna być alfabetycznie po „Samorząd…”, bo po zalogowaniu otwiera się
-   pierwsza organizacja z listy.
-2. W panelu dostępu tej organizacji dodaje osoby i nadaje role.
-3. Każdy przełącza się na organizację próbną w menu.
+- nie tworzy uchwał i nie zajmuje numerów,
+- nie liczy się do frekwencji, przypomnień ani kalendarza,
+- wysyła powiadomienia o otwarciu i głosowaniu tylko do osób, które kliknęły „Będę”
+  albo są na liście obecności, oraz do przewodniczących i administratorów,
+- jest widoczna na liście posiedzeń dla całej Rady, z oznaczeniem „Próba”.
+
+Zwykłego posiedzenia nie da się potem zamienić w próbne ani odwrotnie.
 
 | Rola | Ile osób | Urządzenie |
 |---|---|---|
@@ -36,7 +38,8 @@ aplikację do ekranu początkowego.
 
 ### 2. Przygotowanie
 
-- [ ] **Przewodniczący/a** tworzy posiedzenie w trybie „Stacjonarnie”.
+- [ ] **Przewodniczący/a** tworzy posiedzenie w trybie „Stacjonarnie”, zaznacza „Posiedzenie próbne” i wpisuje 5 osób.
+- [ ] **Radni** otwierają posiedzenie i klikają „Będę”.
 - [ ] Dodaje trzy punkty: „Otwarcie obrad” (Informacja), „Budżet samorządu”
       (Uchwała, Jawne) i „Zmiana regulaminu” (Uchwała, Tajne).
 - [ ] Dopisuje gościa do Komisji Skrutacyjnej, klika „Link wejścia” i mu go wysyła.
@@ -81,7 +84,7 @@ aplikację do ekranu początkowego.
 ### 8. Zamknięcie
 
 - [ ] **Przewodniczący/a** klika „Zamknij posiedzenie”. Panel gościa wygasa.
-- [ ] Na stronie posiedzenia są dwie uchwały z numerami 1 i 2.
+- [ ] W Uchwałach nic nie przybyło.
 - [ ] Protokół zawiera obecność, głosowania i wyniki.
 
 ### 9. Trudne sytuacje (warto, 5 minut)
@@ -96,15 +99,17 @@ Zapiszcie numer kroku, rolę, model telefonu i godzinę, a do tego zróbcie zrzu
 
 ## Po próbie
 
-Odbierzcie uczestnikom dostęp w panelu organizacji próbnej. Znikną z ich menu
-wszystkie jej posiedzenia, a dostęp do prawdziwej Rady się nie zmieni.
+Na dole strony posiedzenia przewodniczący/a klika „Usuń próbę”. Znikają głosowania,
+obecność i protokół. W dzienniku KR zostaje wpis, że próba została usunięta.
 
 ## Wersja automatyczna
 
-`e2e/posiedzenie.spec.ts` przechodzi kroki 1–8 w Playwright. Każda osoba ma własną
+`e2e/posiedzenie.spec.ts` przechodzi kroki 1–8 w Playwright (jako zwykłe posiedzenie,
+więc sprawdza też numery uchwał), `e2e/awaria.spec.ts` krok 9 na 20 telefonach,
+a `e2e/tryb-probny.spec.ts` posiedzenie próbne. Każda osoba ma własną
 przeglądarkę, a baza powstaje od zera z migracji i znika po teście. Uruchamia się
 przy każdym wypchnięciu zmian: GitHub → Actions → „Próbne posiedzenie”. Zrzuty
-ekranu są w załączniku `proba-posiedzenia`.
+ekranu są w załącznikach `proba-…`.
 
 Repozytorium jest publiczne, więc w teście mogą być tylko zmyślone osoby. Test
 odmawia startu, jeśli adres bazy nie jest lokalny.

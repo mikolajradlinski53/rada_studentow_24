@@ -3,6 +3,7 @@
 export const ACTION_LABELS: Record<string, string> = {
   'session.opened': 'Otwarto posiedzenie',
   'session.closed': 'Zamknięto posiedzenie',
+  'session.trial_deleted': 'Usunięto posiedzenie próbne',
   'vote.opened': 'Otwarto głosowanie',
   'vote.closed': 'Zamknięto głosowanie',
   'vote.decided': 'Głos rozstrzygający przewodniczącego',

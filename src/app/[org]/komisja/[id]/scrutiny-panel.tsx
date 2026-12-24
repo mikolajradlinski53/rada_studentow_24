@@ -62,7 +62,7 @@ export function ScrutinyPanel({ sessionId, email }: { sessionId: string; email: 
       if (event === 'floor_request' || event === 'vote_candidate') return; // nothing shown here
       clearTimeout(timer);
       timer = setTimeout(() => { void refetch(); }, 300 + Math.random() * 500);
-    });
+    }, () => { void refetch(); });
     // Safety net if the socket drops (phones sleep): a light poll.
     const poll = setInterval(() => { void refetch(); }, 30_000);
     return () => { clearTimeout(t); clearTimeout(timer); clearInterval(poll); unsubscribe(); };

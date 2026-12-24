@@ -44,7 +44,7 @@ export function AgendaComments({
     const load = () => supabase.from('agenda_comments').select(SELECT).eq('agenda_item_id', itemId).order('created_at')
       .then(({ data }) => { setComments((data as unknown as Comment[]) ?? []); setNow(Date.now()); });
     load();
-    return subscribeTopic(supabase, `comments:${itemId}`, () => { void load(); });
+    return subscribeTopic(supabase, `comments:${itemId}`, () => { void load(); }, () => { void load(); });
   }, [itemId]);
 
   const send = async () => {

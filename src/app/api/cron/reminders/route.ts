@@ -27,6 +27,7 @@ export async function GET(request: Request) {
     .from('sessions')
     .select('id, title, location, scheduled_at, term_id, organ:organs(org:organizations(slug))')
     .eq('status', 'scheduled')
+    .is('trial_seats', null)
     .gt('scheduled_at', now.toISOString())
     .lt('scheduled_at', horizon.toISOString());
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
