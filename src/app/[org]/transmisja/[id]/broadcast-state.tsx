@@ -40,7 +40,7 @@ export function BroadcastStatePanel({ url, initial }: { url: string; initial: Br
     <div className="mt-5 grid items-start gap-3 sm:grid-cols-2" aria-live="polite">
       <div className={card}>
         {s.status !== 'in_progress' ? (
-          <p className="text-[16px] text-zinc-200">{ended ? 'Posiedzenie zakończone' : 'Posiedzenie jeszcze się nie zaczęło'}</p>
+          <p className="text-[16px] text-zinc-200">{ended ? 'Posiedzenie zakończone' : s.status === 'cancelled' ? 'Posiedzenie zostało odwołane' : 'Posiedzenie jeszcze się nie zaczęło'}</p>
         ) : s.break_until ? (
           <><p className={kicker}>Przerwa</p><p className="mt-1.5 text-[17px] font-semibold text-zinc-100">Wracamy o {time(s.break_until)}</p></>
         ) : s.open_vote ? (

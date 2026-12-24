@@ -19,7 +19,7 @@ export default async function PetitionsAdminPage({ params }: { params: Promise<{
 
   const supabase = await createServerSupabase();
   const [{ data }, { data: sittings }, published] = await Promise.all([
-    supabase.from('petitions').select('id, title, body, contact, status, answer, created_at, session:sessions(id, title)')
+    supabase.from('petitions').select('id, title, body, contact, status, answer, created_at, session:sessions(id, title, status)')
       .eq('org_id', ctx.org.id).order('created_at', { ascending: false }).limit(200),
     supabase.from('sessions').select('id, title').eq('term_id', ctx.termId).eq('kind', 'sitting').is('trial_seats', null)
       .in('status', ['draft', 'scheduled']).order('scheduled_at'),

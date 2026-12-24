@@ -24,9 +24,10 @@ export async function decidePetition(slug: string, id: string, status: 'publishe
 export async function putOnAgenda(slug: string, id: string, sessionId: string): Promise<Result> {
   if (!(await canManage(slug))) return { error: 'Brak uprawnień' };
   const supabase = await createServerSupabase();
-  const { data: p } = await supabase.from('petitions').select('title, body, session_id').eq('id', id).eq('status', 'published').maybeSingle();
+  const { data: p } = await supabase.from('petitions').select('title, body, session:sessions(status)').eq('id', id).eq('status', 'published').maybeSingle();
   if (!p) return { error: 'Nie znaleziono petycji' };
-  if (p.session_id) return { error: 'Petycja jest już w porządku obrad.' };
+  const sitting = (p as unknown as { session: { status: string } | null }).session;
+  if (sitting && sitting.status !== 'cancelled') return { error: 'Petycja jest już w porządku obrad.' };
   const { data: last } = await supabase.from('agenda_items').select('position').eq('session_id', sessionId)
     .order('position', { ascending: false }).limit(1).maybeSingle();
 

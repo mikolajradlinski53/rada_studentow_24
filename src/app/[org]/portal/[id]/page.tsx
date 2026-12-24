@@ -32,6 +32,9 @@ export default async function PublicSittingPage({ params }: { params: Promise<{ 
       </Link>
       <h1 className="text-[24px] font-semibold leading-tight tracking-tight text-zinc-50 [overflow-wrap:anywhere]">{s.title}</h1>
       <p className="mt-1 text-[15px] text-zinc-500">{plLong(new Date(s.at))}</p>
+      {s.status === 'cancelled' && (
+        <p className="mt-3 rounded-2xl border border-red-900/60 bg-red-950/20 px-4 py-3 text-[15px] font-medium text-red-300">Posiedzenie zostało odwołane.</p>
+      )}
       {s.location && <p className="mt-1 flex items-center gap-1.5 text-[15px] text-zinc-400"><MapPin className="h-4 w-4 shrink-0" /> {s.location}</p>}
       {s.stream && (
         <Link href={`/${slug}/transmisja/${id}`}

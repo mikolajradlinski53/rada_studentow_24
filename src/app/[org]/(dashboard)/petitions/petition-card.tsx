@@ -7,7 +7,7 @@ import { decidePetition, putOnAgenda } from './actions';
 
 export type Petition = {
   id: string; title: string; body: string; contact: string | null; status: 'new' | 'published' | 'answered' | 'rejected';
-  answer: string | null; created_at: string; session: { id: string; title: string } | null;
+  answer: string | null; created_at: string; session: { id: string; title: string; status: string } | null;
 };
 export type Upcoming = { id: string; title: string };
 
@@ -17,6 +17,7 @@ const field = 'w-full rounded-xl border border-zinc-700 bg-zinc-800/80 px-3 text
 
 export function PetitionCard({ org, petition: p, supports, sittings }: { org: string; petition: Petition; supports: number | null; sittings: Upcoming[] }) {
   const router = useRouter();
+  const off = p.session?.status === 'cancelled';
   const [isPending, startTransition] = useTransition();
   const [open, setOpen] = useState<'answer' | 'agenda' | null>(null);
   const [answer, setAnswer] = useState(p.answer ?? '');
@@ -42,7 +43,7 @@ export function PetitionCard({ org, petition: p, supports, sittings }: { org: st
       <p className="mt-2 whitespace-pre-wrap text-[15px] leading-relaxed text-zinc-300 [overflow-wrap:anywhere]">{p.body}</p>
       {p.contact && <p className="mt-3 text-[13px] text-zinc-400 [overflow-wrap:anywhere]">Kontakt (tylko dla prezydium): {p.contact}</p>}
       {p.session && (
-        <Link href={`/${org}/sessions/${p.session.id}`} className="press mt-3 inline-block text-[14px] text-indigo-300">W porządku obrad: {p.session.title}</Link>
+        <Link href={`/${org}/sessions/${p.session.id}`} className="press mt-3 inline-block text-[14px] text-indigo-300">{off ? 'Odwołane posiedzenie' : 'W porządku obrad'}: {p.session.title}</Link>
       )}
       {p.answer && open !== 'answer' && (
         <p className="mt-3 whitespace-pre-wrap rounded-xl bg-emerald-950/20 p-3 text-[14px] leading-relaxed text-zinc-200 ring-1 ring-emerald-800/50 [overflow-wrap:anywhere]">{p.answer}</p>
@@ -73,7 +74,7 @@ export function PetitionCard({ org, petition: p, supports, sittings }: { org: st
       {p.status !== 'rejected' && (
         <div className="mt-4 flex flex-wrap gap-2">
           {p.status === 'new' && <button className={primary} disabled={isPending} onClick={() => run(() => decidePetition(org, p.id, 'published'))}>Opublikuj</button>}
-          {p.status === 'published' && !p.session && <button className={secondary} disabled={isPending} onClick={() => setOpen(open === 'agenda' ? null : 'agenda')}>Do porządku obrad</button>}
+          {p.status === 'published' && (!p.session || off) && <button className={secondary} disabled={isPending} onClick={() => setOpen(open === 'agenda' ? null : 'agenda')}>Do porządku obrad</button>}
           {p.status !== 'new' && <button className={secondary} disabled={isPending} onClick={() => setOpen(open === 'answer' ? null : 'answer')}>{p.answer ? 'Popraw odpowiedź' : 'Odpowiedz'}</button>}
           {p.status !== 'answered' && <button className={secondary} disabled={isPending} onClick={reject}>{p.status === 'new' ? 'Odrzuć' : 'Zdejmij ze strony'}</button>}
         </div>

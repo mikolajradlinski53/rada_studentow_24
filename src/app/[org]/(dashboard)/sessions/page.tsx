@@ -16,9 +16,15 @@ const STATUS_CONFIG: Record<SessionStatus, { label: string; color: string }> = {
   closed: { label: 'Zakończone', color: 'bg-zinc-800 text-zinc-400' },
   protocol_pending: { label: 'Protokół', color: 'bg-amber-900/40 text-amber-300' },
   archived: { label: 'Archiwum', color: 'bg-zinc-800 text-zinc-500' },
+  cancelled: { label: 'Odwołane', color: 'bg-red-900/40 text-red-300' },
 };
 
 const UPCOMING: SessionStatus[] = ['in_progress', 'scheduled', 'draft'];
+
+/** A called-off sitting stays among the coming ones until its day passes. */
+function isUpcoming(s: Session) {
+  return UPCOMING.includes(s.status) || (s.status === 'cancelled' && new Date(s.scheduled_at).getTime() > Date.now() - 12 * 3600_000);
+}
 
 function openOnly<T extends { closes_at: string | null }>(rows: T[]) {
   const now = Date.now();
@@ -46,10 +52,10 @@ export default async function SessionsPage({ params }: { params: Promise<{ org: 
 
   // Members care about what's next: live first, then the nearest upcoming.
   const upcoming = sessions
-    .filter((s) => UPCOMING.includes(s.status))
+    .filter(isUpcoming)
     .sort((a, b) =>
       a.status === 'in_progress' ? -1 : b.status === 'in_progress' ? 1 : a.scheduled_at.localeCompare(b.scheduled_at));
-  const past = sessions.filter((s) => !UPCOMING.includes(s.status));
+  const past = sessions.filter((s) => !isUpcoming(s));
 
   const canCreate = ctx.role === 'admin' || ctx.role === 'chair';
 
@@ -160,7 +166,7 @@ function SessionRow({ s, org }: { s: Session; org: string }) {
   const date = new Date(s.scheduled_at);
   const circular = s.kind === 'circular';
   const live = s.status === 'in_progress';
-  const rel = UPCOMING.includes(s.status) ? plRelativeDay(date) : null;
+  const rel = isUpcoming(s) ? plRelativeDay(date) : null;
 
   return (
     <Link
@@ -183,7 +189,7 @@ function SessionRow({ s, org }: { s: Session; org: string }) {
 
       {/* Info */}
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[15px] font-medium text-zinc-100">{s.title}</div>
+        <div className={clsx('truncate text-[15px] font-medium', s.status === 'cancelled' ? 'text-zinc-400 line-through' : 'text-zinc-100')}>{s.title}</div>
         <div className="mt-0.5 flex items-center gap-1 truncate text-[13px] text-zinc-500">
           <span className="sm:hidden">{rel ?? plWeekdayShort(date)}, {plTime(date)}</span>
           <span className="hidden sm:inline">{plLong(date)}</span>

@@ -10,7 +10,7 @@ import { PublicShell } from '@/components/ui/public-shell';
 import { BroadcastStatePanel, type BroadcastState } from './broadcast-state';
 import { FileText, Radio } from 'lucide-react';
 
-// Public transmission — no auth. RLS exposes sessions that published a stream_url.
+// Public transmission, no auth: public_stream() answers only for sittings with a stream.
 export default async function TransmissionPage({ params }: { params: Promise<{ org: string; id: string }> }) {
   const { org: slug, id } = await params;
   const supabase = await createServerSupabase();
@@ -18,12 +18,8 @@ export default async function TransmissionPage({ params }: { params: Promise<{ o
   const { data: org } = await supabase.from('organizations').select('name, portal_sections').eq('slug', slug).maybeSingle();
 
   const { data: state } = await supabase.rpc('broadcast_state', { p_session_id: id });
-  const { data: session } = await supabase
-    .from('sessions')
-    .select('title, scheduled_at, stream_url')
-    .eq('id', id)
-    .not('stream_url', 'is', null)
-    .maybeSingle();
+  const { data } = await supabase.rpc('public_stream', { p_session_id: id });
+  const session = data as { title: string; scheduled_at: string; stream_url: string } | null;
   if (!session || !youtubeId(session.stream_url)) notFound();
 
   return (
@@ -38,7 +34,7 @@ export default async function TransmissionPage({ params }: { params: Promise<{ o
         </p>
       </div>
 
-      <YoutubeEmbed url={session.stream_url!} />
+      <YoutubeEmbed url={session.stream_url} />
       {state && <BroadcastStatePanel url={`/${slug}/transmisja/${id}/stan`} initial={state as BroadcastState} />}
 
       <Link href={`/${slug}/rejestr`}

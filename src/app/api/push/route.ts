@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { plLong } from '@/lib/dates';
 import { sendPush, pushConfigured, type PushPayload } from '@/lib/push-server';
 
 export const runtime = 'nodejs';
@@ -10,8 +11,8 @@ export const runtime = 'nodejs';
 // The chair's client calls this right after opening a vote / session. Who may
 // broadcast, dedupe and recipient selection all live in the
 // claim_push_broadcast RPC (migration 014) — this route only signs and sends.
-type PushEvent = 'vote_opened' | 'session_opened' | 'poll_opened' | 'agenda_review' | 'agenda_reviewed';
-const EVENTS: PushEvent[] = ['vote_opened', 'session_opened', 'poll_opened', 'agenda_review', 'agenda_reviewed'];
+type PushEvent = 'vote_opened' | 'session_opened' | 'session_changed' | 'session_cancelled' | 'poll_opened' | 'agenda_review' | 'agenda_reviewed';
+const EVENTS: PushEvent[] = ['vote_opened', 'session_opened', 'session_changed', 'session_cancelled', 'poll_opened', 'agenda_review', 'agenda_reviewed'];
 
 type Payload = PushPayload;
 
@@ -45,7 +46,7 @@ export async function POST(request: Request) {
     subs.map((s) => ({ endpoint: s.sub_endpoint, p256dh: s.sub_p256dh, auth: s.sub_auth })),
     payload,
     // A vote is only actionable for a few minutes - no point delivering it later.
-    event === 'vote_opened' ? 600 : 3600
+    event === 'vote_opened' ? 600 : event === 'session_changed' || event === 'session_cancelled' ? 24 * 3600 : 3600
   );
   // 404/410 = the device unsubscribed or the browser dropped it -> forget it.
   if (gone.length) await supabase.rpc('prune_push_subscriptions', { p_endpoints: gone });
@@ -113,7 +114,7 @@ Uwaga: ${item.approval_note}` : ''}`,
 
   const { data: session } = await supabase
     .from('sessions')
-    .select('title, kind, organ:organs(org:organizations(slug))')
+    .select('title, kind, scheduled_at, location, cancel_reason, organ:organs(org:organizations(slug))')
     .eq('id', sessionId)
     .maybeSingle();
   if (!session) return null;
@@ -131,6 +132,18 @@ Uwaga: ${item.approval_note}` : ''}`,
       body: `${vote.title.replace(/^(Głosowanie|Wybory):\s*/i, '')}\n${session.title}`,
       url,
       tag: `vote-${id}`,
+    };
+  }
+
+  // The same tag: a later change replaces the earlier notice on the phone.
+  if (event === 'session_changed' || event === 'session_cancelled') {
+    const off = event === 'session_cancelled';
+    const when = plLong(new Date(session.scheduled_at));
+    return {
+      title: off ? '❌ Posiedzenie odwołane' : '📅 Zmiana posiedzenia',
+      body: `${session.title}\n${when}${off ? (session.cancel_reason ? `\nPowód: ${session.cancel_reason}` : '') : session.location ? `, ${session.location}` : ''}`,
+      url: `/${slug}/sessions/${sessionId}`,
+      tag: `session-plan-${sessionId}`,
     };
   }
 

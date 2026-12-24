@@ -34,7 +34,7 @@ export function SessionRsvpCard({
   useEffect(() => {
     const supabase = createClient();
     const load = () => {
-      supabase.from('session_rsvps').select('*').eq('session_id', sessionId)
+      supabase.rpc('session_rsvp_list', { p_session_id: sessionId })
         .then(({ data }) => { if (data) setRows(data as SessionRsvp[]); });
     };
     return subscribeTopic(supabase, `rsvp:${sessionId}`, load, load);

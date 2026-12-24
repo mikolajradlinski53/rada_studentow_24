@@ -3,18 +3,16 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useParams } from 'next/navigation';
-import { clsx } from 'clsx';
 import { ChevronLeft } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { plInstant } from '@/lib/dates';
+import { MODES } from '@/components/session/change-sitting';
+import { Segmented } from '@/components/ui/segmented';
+import type { SessionMode } from '@/types/database';
 
 const TYPES = [
   { value: 'regular', label: 'Zwyczajne' },
   { value: 'extraordinary', label: 'Nadzwyczajne' },
-] as const;
-const MODES = [
-  { value: 'in_person', label: 'Stacjonarnie' },
-  { value: 'remote', label: 'Zdalnie' },
-  { value: 'hybrid', label: 'Hybrydowo' },
 ] as const;
 
 const field = 'h-12 w-full rounded-xl border border-zinc-700 bg-zinc-800/80 px-4 text-[16px] text-zinc-100 placeholder-zinc-600 outline-none transition-colors focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30';
@@ -26,7 +24,7 @@ export default function NewSessionPage() {
   const [error, setError] = useState<string | null>(null);
   const [type, setType] = useState<(typeof TYPES)[number]['value']>('regular');
   const [trial, setTrial] = useState(false);
-  const [mode, setMode] = useState<(typeof MODES)[number]['value']>('in_person');
+  const [mode, setMode] = useState<SessionMode>('in_person');
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -37,11 +35,11 @@ export default function NewSessionPage() {
     const supabase = createClient();
 
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { setLoading(false); return; }
+    if (!user) { setError('Sesja wygasła. Zaloguj się ponownie.'); setLoading(false); return; }
 
     // Active term + organ of THIS org (scoped by slug), so a multi-org user
     // always creates the session in the org whose page they're on.
-    const { data: term } = await supabase
+    const { data: term, error: termError } = await supabase
       .from('terms')
       .select('id, organ_id, organs!inner(org_id, organizations!inner(slug))')
       .eq('organs.organizations.slug', orgSlug)
@@ -50,14 +48,12 @@ export default function NewSessionPage() {
       .maybeSingle();
 
     if (!term) {
-      setError('Brak aktywnej kadencji dla tej organizacji.');
+      setError(termError ? 'Nie udało się połączyć z bazą. Spróbuj ponownie.' : 'Brak aktywnej kadencji dla tej organizacji.');
       setLoading(false);
       return;
     }
 
-    // Date + time are the chair's local (Polish) wall clock → send a real
-    // instant. A bare "…T17:00:00" would be stored as 17:00 UTC (migration 016).
-    const scheduledAt = new Date(`${form.get('date')}T${form.get('time')}`).toISOString();
+    const scheduledAt = plInstant(String(form.get('date')), String(form.get('time')));
 
     const { data: session, error: insertError } = await supabase
       .from('sessions')
@@ -80,7 +76,8 @@ export default function NewSessionPage() {
       .single();
 
     if (insertError) {
-      setError(insertError.message);
+      console.error(insertError);
+      setError('Nie udało się utworzyć posiedzenia. Sprawdź połączenie i spróbuj ponownie.');
       setLoading(false);
       return;
     }
@@ -165,33 +162,6 @@ export default function NewSessionPage() {
           </button>
         </div>
       </form>
-    </div>
-  );
-}
-
-function Segmented<T extends string>({
-  label, options, value, onChange, hint,
-}: {
-  label: string;
-  options: readonly { value: T; label: string }[];
-  value: T;
-  onChange: (v: T) => void;
-  hint?: string;
-}) {
-  return (
-    <div className="space-y-2">
-      <div className="px-1 text-[13px] font-medium text-zinc-400">{label}</div>
-      <div role="radiogroup" aria-label={label}
-        className="grid rounded-xl bg-zinc-900 p-1 ring-1 ring-zinc-800" style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
-        {options.map((o) => (
-          <button key={o.value} type="button" role="radio" aria-checked={value === o.value} onClick={() => onChange(o.value)}
-            className={clsx('h-10 rounded-lg text-[14px] font-medium transition-colors',
-              value === o.value ? 'bg-zinc-700/80 text-zinc-50 shadow-sm' : 'text-zinc-400 hover:text-zinc-200')}>
-            {o.label}
-          </button>
-        ))}
-      </div>
-      {hint && <p className="px-1 text-[13px] text-zinc-500">{hint}</p>}
     </div>
   );
 }

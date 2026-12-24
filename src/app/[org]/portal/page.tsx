@@ -140,10 +140,11 @@ function Sittings({ slug, rows }: { slug: string; rows: Sitting[] }) {
               <span className="mt-0.5 text-[11px] text-zinc-400">{plMonthShort(at)}</span>
             </span>
             <div className="min-w-0 flex-1">
-              <div className="text-[15px] font-medium text-zinc-100 [overflow-wrap:anywhere]">{s.title}</div>
+              <div className={clsx('text-[15px] font-medium [overflow-wrap:anywhere]', s.status === 'cancelled' ? 'text-zinc-400 line-through' : 'text-zinc-100')}>{s.title}</div>
               <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-zinc-500">
                 <CalendarDays className="h-3.5 w-3.5 shrink-0" />
                 {s.status === 'in_progress' ? <span className="font-medium text-emerald-300">Trwa teraz</span> : plLong(at)}
+                {s.status === 'cancelled' && <span className="font-medium text-red-300">Odwołane</span>}
               </div>
             </div>
             <ChevronRight className="h-4 w-4 shrink-0 text-zinc-600" aria-hidden />

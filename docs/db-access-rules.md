@@ -27,8 +27,8 @@ Wszystkie uwzględniają superadmina (`is_platform_admin()`) i wymagają
 | `user_in_term(term_id)` | ma aktywny mandat w tej kadencji | kadencja |
 | `user_can_manage_term(term_id)` | jak wyżej, z rolą `admin` lub `chair` | kadencja |
 | `user_can_manage_org(org_id)` | `admin`/`chair` w którejś aktywnej kadencji organizacji (petycje) | organizacja |
-| `user_can_manage_session(session_id)` | `admin`/`chair` w kadencji posiedzenia albo jest jego prowadzącym (`chaired_by`) | posiedzenie |
-| `user_can_write_protocol(session_id)` | może prowadzić posiedzenie, jest protokolantem (`secretary`) albo `protocol_by` | posiedzenie |
+| `user_can_manage_session(session_id)` | `admin`/`chair` w kadencji posiedzenia albo jest jego prowadzącym (`chaired_by`) i ma w niej aktywny mandat (migracja 063) | posiedzenie |
+| `user_can_write_protocol(session_id)` | może prowadzić posiedzenie, jest protokolantem (`secretary`) albo `protocol_by`, też z aktywnym mandatem | posiedzenie |
 | `get_user_role(term_id)` | rola w tej kadencji (do wyświetlania, nie do decyzji o dostępie) | kadencja |
 | `user_is_term_kr(term_id)` | ma aktywny mandat Komisji Rewizyjnej (`auditor`) w tej kadencji; akceptuje porządek obrad (migracja 048) | kadencja |
 | `user_can_read_agenda_item(item_id)` | widzi punkt porządku obrad (zaakceptowany albo prowadzi/jest z KR); pliki materiałów mają tę samą widoczność (migracja 051) | punkt |
@@ -84,11 +84,23 @@ nie przepuści (albo odwrotnie: baza przepuści, czego UI nie pokazuje).
 
 10. **Co widać bez logowania.** Transmisję zasila wyłącznie `broadcast_state()`
    (migracja 057): bieżący punkt, mówca i wynik już ogłoszony, tylko dla posiedzeń
-   z linkiem do transmisji. Stronę rady zasilają `public_portal()` i
+   z linkiem do transmisji. Tytuł, datę i link do filmu daje `public_stream()`
+   (migracja 063), bez miejsca i linku do spotkania. Stronę rady zasilają `public_portal()` i
    `public_sitting()` (migracja 059), tylko w częściach włączonych przez admina
    (`organizations.portal_sections`, domyślnie nic). Petycje (migracja 061) idą
    wyłącznie przez funkcje; `contact` widzi tylko prezydium. Nowe pole dopisz tam
    świadomie, bo zobaczy je każdy.
+
+11. **Posiedzenie zmieniają funkcje (migracja 063).** Nazwę, termin, miejsce i tryb
+   zapisuje `change_session()`, odwołanie i przywrócenie `cancel_session()`. Z API
+   zostaje tylko status, i to naprzód (`guard_session_update`). Powód odwołania widzi
+   rada, publiczna strona nie. Powody nieobecności (`session_rsvps.note`) oddaje
+   `session_rsvp_list()`: prowadzącemu wszystkie, radnemu tylko własny.
+
+12. **Głosowanie jest zamrożone od otwarcia (migracja 063).** Otwiera się tylko w trwającym
+   posiedzeniu, jedno naraz (`votes_one_open_per_session`). Pytanie, próg i kandydaci
+   się nie zmieniają. Funkcja, która zapisuje głos lub wynik, najpierw blokuje wiersz
+   `votes` (`FOR NO KEY UPDATE`), inaczej głos oddany w chwili zamykania zginie z wyniku.
 
 ## Jak sprawdzić nową regułę
 

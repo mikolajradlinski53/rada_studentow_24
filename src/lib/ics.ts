@@ -32,6 +32,7 @@ export interface IcsSitting {
 
 function vevent(s: IcsSitting) {
   const start = new Date(s.scheduled_at);
+  const off = s.status === 'cancelled';
   const end = new Date(start.getTime() + DURATION_MIN * 60_000);
   return [
     'BEGIN:VEVENT',
@@ -39,17 +40,13 @@ function vevent(s: IcsSitting) {
     `DTSTAMP:${icsDate(new Date())}`,
     `DTSTART:${icsDate(start)}`,
     `DTEND:${icsDate(end)}`,
-    `SUMMARY:${esc(s.title)}`,
+    `SUMMARY:${esc(`${off ? 'Odwołane: ' : ''}${s.title}`)}`,
     s.location ? `LOCATION:${esc(s.location)}` : '',
     `DESCRIPTION:${esc(`${s.organName ?? ''}\nPorządek obrad i materiały: ${s.url}`)}`,
     `URL:${s.url}`,
     // A cancelled/draft sitting shouldn't sit in people's calendars as confirmed.
-    `STATUS:${s.status === 'draft' ? 'TENTATIVE' : 'CONFIRMED'}`,
-    'BEGIN:VALARM',
-    'TRIGGER:-PT1H',
-    'ACTION:DISPLAY',
-    `DESCRIPTION:${esc(s.title)}`,
-    'END:VALARM',
+    `STATUS:${off ? 'CANCELLED' : s.status === 'draft' ? 'TENTATIVE' : 'CONFIRMED'}`,
+    ...(off ? [] : ['BEGIN:VALARM', 'TRIGGER:-PT1H', 'ACTION:DISPLAY', `DESCRIPTION:${esc(s.title)}`, 'END:VALARM']),
     'END:VEVENT',
   ].filter(Boolean);
 }

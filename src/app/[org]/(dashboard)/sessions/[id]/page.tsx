@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { clsx } from 'clsx';
 import { CalendarDays, CalendarPlus, ChevronLeft, FileText, MapPin, Radio, ScrollText, Users } from 'lucide-react';
 import { AgendaEditor } from '@/components/session/agenda-editor';
+import { ChangeSitting, RestoreSitting } from '@/components/session/change-sitting';
 import { StartSessionButtonClient } from '@/components/session/start-session-button';
 import { loadPeople, loadTasks, plDate } from '@/lib/tasks';
 import { TaskList } from '@/components/tasks/tasks';
@@ -23,6 +24,7 @@ const STATUS: Record<SessionStatus, { label: string; tone: string }> = {
   closed: { label: 'Zakończone', tone: 'bg-zinc-800 text-zinc-400' },
   protocol_pending: { label: 'Protokół w przygotowaniu', tone: 'bg-amber-900/40 text-amber-300' },
   archived: { label: 'Archiwum', tone: 'bg-zinc-800 text-zinc-500' },
+  cancelled: { label: 'Odwołane', tone: 'bg-red-900/40 text-red-300' },
 };
 
 export default async function SessionDetailPage({
@@ -58,7 +60,7 @@ export default async function SessionDetailPage({
       .is('floor_request_id', null).neq('vote_kind', 'election').order('closed_at'),
     supabase.from('resolutions').select('id, vote_id, signature, title, status').eq('session_id', id),
     supabase.auth.getUser(),
-    supabase.from('session_rsvps').select('*').eq('session_id', id),
+    supabase.rpc('session_rsvp_list', { p_session_id: id }),
     supabase.from('mandates').select('id, role, profile:profiles(full_name, email)').eq('term_id', session.term_id).eq('is_active', true),
   ]);
 
@@ -66,7 +68,8 @@ export default async function SessionDetailPage({
   const canManage = ctx.role === 'admin' || ctx.role === 'chair' || session.chaired_by === user?.id;
   const canStart = canManage && (session.status === 'scheduled' || session.status === 'draft');
   const isLive = session.status === 'in_progress';
-  const showProtocol = canManage || ctx.role === 'secretary' || ['protocol_pending', 'closed', 'archived'].includes(session.status);
+  const cancelled = session.status === 'cancelled';
+  const showProtocol = !cancelled && (canManage || ctx.role === 'secretary' || ['protocol_pending', 'closed', 'archived'].includes(session.status));
   const status = STATUS[session.status as SessionStatus];
   const upcoming = session.status === 'scheduled' || session.status === 'draft';
 
@@ -124,11 +127,22 @@ export default async function SessionDetailPage({
           {chair && <Meta icon={Radio} label="Prowadzi">{chair}</Meta>}
         </dl>
 
-        <div className="mt-3">
-          <a href={`/api/sessions/${session.id}/ics`}
-            className="press inline-flex h-10 items-center gap-1.5 rounded-xl border border-zinc-700 px-3.5 text-[13px] font-medium text-zinc-200 hover:border-zinc-500">
-            <CalendarPlus className="h-4 w-4" /> Dodaj do kalendarza
-          </a>
+        {cancelled && (
+          <div className="mt-3 rounded-2xl border border-red-900/60 bg-red-950/20 px-4 py-3.5">
+            <p className="text-[15px] font-medium text-red-300">To posiedzenie się nie odbędzie.</p>
+            {session.cancel_reason && <p className="mt-1 whitespace-pre-line text-[15px] text-zinc-200 [overflow-wrap:anywhere]">{session.cancel_reason}</p>}
+          </div>
+        )}
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          {!cancelled && (
+            <a href={`/api/sessions/${session.id}/ics`}
+              className="press inline-flex h-10 items-center gap-1.5 rounded-xl border border-zinc-700 px-3.5 text-[13px] font-medium text-zinc-200 hover:border-zinc-500">
+              <CalendarPlus className="h-4 w-4" /> Dodaj do kalendarza
+            </a>
+          )}
+          {canStart && <ChangeSitting key={`${session.scheduled_at} ${session.mode}`} session={session} answers={(rsvps as SessionRsvp[] | null)?.length ?? 0} />}
+          {cancelled && canManage && <RestoreSitting sessionId={session.id} />}
         </div>
 
         {(canStart || isLive || showProtocol) && (
@@ -154,7 +168,7 @@ export default async function SessionDetailPage({
       {upcoming && (
         <section className="mb-8">
           <h2 className="mb-2.5 text-[13px] font-medium uppercase tracking-wide text-zinc-500">Obecność</h2>
-          <SessionRsvpCard sessionId={session.id} myMandateId={ctx.mandateId} canManage={canManage}
+          <SessionRsvpCard key={session.scheduled_at} sessionId={session.id} myMandateId={ctx.mandateId} canManage={canManage}
             roster={voters} required={required} initial={(rsvps as SessionRsvp[]) ?? []} />
         </section>
       )}

@@ -137,7 +137,7 @@ export async function syncPush() {
  * Chair-side: notify the organ's members' devices. Fire-and-forget — a push
  * failure must never block opening a vote. The server dedupes per target.
  */
-export function broadcastPush(event: 'vote_opened' | 'session_opened' | 'poll_opened' | 'agenda_review' | 'agenda_reviewed', id: string) {
+export function broadcastPush(event: 'vote_opened' | 'session_opened' | 'session_changed' | 'session_cancelled' | 'poll_opened' | 'agenda_review' | 'agenda_reviewed', id: string) {
   fetch('/api/push', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
