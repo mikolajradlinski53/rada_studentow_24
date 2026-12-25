@@ -65,7 +65,7 @@ test('dobieranie terminu posiedzenia', async ({ browser, baseURL }) => {
   });
 
   await test.step('Najlepszy termin staje się posiedzeniem', async () => {
-    await expect(chair.getByText('Może 3 z 5 radnych. Kworum będzie.')).toBeVisible();
+    await expect(chair.getByText('Może 3 z 5 radnych. Wystarczy na kworum.')).toBeVisible();
     await expect(chair.getByText('Odpowiedziało 4 z 5')).toBeVisible();
     await expect(chair.getByText('Bez odpowiedzi: Ela Piąta')).toBeVisible();
     await shot(chair, '03-najlepszy');

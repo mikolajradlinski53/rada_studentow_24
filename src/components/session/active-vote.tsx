@@ -22,8 +22,10 @@ const refusal = (m: string, code?: string) =>
 
 /** The vote under way with my ballot. Stays mounted without one: a ballot may still be waiting for the network. */
 export function ActiveVote({ live, isChair, onClose, closing }: { live: LiveSessionData; isChair: boolean; onClose: () => void; closing: boolean }) {
-  const { activeVote: vote, attendance, myMandate, myBallot, openVoterIds, presentCount, markMyBallot, refetch } = live;
+  const { activeVote, attendance, myMandate, myBallot, openVoterIds, presentCount, markMyBallot, refetch } = live;
   const { pending, send, dismiss } = useBallot();
+  // The database has just said this vote is over; the refreshed state follows in a moment.
+  const vote = pending?.state === 'late' && pending.voteId === activeVote?.id ? null : activeVote;
   const canVote = isVotingRole(myMandate?.role);
   const checkedIn = canVote && attendance.some((a) => a.mandate_id === myMandate?.id && (a.status === 'present' || a.status === 'late'));
 

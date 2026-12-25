@@ -168,6 +168,8 @@ test('20 telefonów i zrywająca się sieć', async ({ browser, baseURL }) => {
     expect(v.secret_cast_count).toBe(cast.count);
     await cut.net.on();
     await expect(cut.page.getByText('Twój głos nie dotarł na czas')).toBeVisible({ timeout: 30_000 });
+    await expect(yes(cut.page)).toHaveCount(0, { timeout: 1 }); // at once, not after the next refresh
+    await cut.page.waitForTimeout(600); // the notice has slid in
     await cut.page.screenshot({ path: test.info().outputPath('glos-za-pozno.png') });
     expect((await db.from('ballots').select('id').eq('vote_id', v.id).eq('mandate_id', council.councillors[19].mandateId)).data).toEqual([]);
   });

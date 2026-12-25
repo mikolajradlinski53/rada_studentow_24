@@ -175,7 +175,7 @@ export function ChairView({ org, sessionId }: { org: string; sessionId: string }
       <div className="grid items-start gap-5 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="space-y-4">
           <section aria-label="Następny krok" className="rounded-2xl border border-indigo-700/70 bg-indigo-950/25 p-5 sm:p-6">
-            {current && (
+            {current && live && (
               <p className="mb-4 text-[14px] text-zinc-400 [overflow-wrap:anywhere]">
                 Teraz: <span className="font-medium text-zinc-200">{no(current)}. {current.title}</span>
               </p>

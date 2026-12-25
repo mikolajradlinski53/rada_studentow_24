@@ -165,7 +165,7 @@ export function PollCard({ org, poll, myMandateId, canManage, members, required 
             <p className="flex items-center gap-2 text-[13px] font-medium text-emerald-300"><CalendarCheck className="h-4 w-4 shrink-0" /> Najlepszy termin</p>
             <p className="mt-1 text-[16px] font-semibold text-zinc-50">{best.label}</p>
             <p className="mt-0.5 text-[13px] text-zinc-400">
-              Może {coming(best.id)} z {members.length} radnych. {coming(best.id) >= required ? 'Kworum będzie.' : `Do kworum brakuje ${required - coming(best.id)}.`}
+              Może {coming(best.id)} z {members.length} radnych. {coming(best.id) >= required ? 'Wystarczy na kworum.' : `Do kworum brakuje ${required - coming(best.id)}.`}
             </p>
             {canManage && (
               <Link href={`/${org}/sessions/new?${new URLSearchParams({ ankieta: poll.id, data: plInputs(new Date(best.starts_at!)).date, godzina: plInputs(new Date(best.starts_at!)).time })}`}
