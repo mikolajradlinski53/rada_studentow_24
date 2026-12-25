@@ -1,18 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { clsx } from 'clsx';
-import { Check, Clock, EyeOff, Lock, Trash2, Users } from 'lucide-react';
+import { CalendarCheck, Check, Clock, EyeOff, Lock, Trash2, Users } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { subscribeTopic } from '@/lib/realtime';
 import { failed } from '@/lib/notify';
-
-export type Poll = {
-  id: string; title: string; description: string | null; multi: boolean; hide_names: boolean;
-  closes_at: string | null; closed_at: string | null; created_at: string;
-  options: { id: string; label: string; position: number }[];
-};
+import { bestDate, type Member, type Poll } from '@/lib/polls';
+import { plInputs } from '@/lib/dates';
 
 type NamedAnswer = { option_id: string; mandate_id: string; mandate: { profile: { full_name: string } | null } | null };
 
@@ -25,7 +22,11 @@ function deadline(iso: string) {
     .format(new Date(iso));
 }
 
-export function PollCard({ poll, myMandateId, canManage, voters }: { poll: Poll; myMandateId: string; canManage: boolean; voters: number }) {
+export function PollCard({ org, poll, myMandateId, canManage, members, required }: {
+  org: string; poll: Poll; myMandateId: string; canManage: boolean;
+  /** The councillors: the ones who vote and make the quorum. */
+  members: Member[]; required: number;
+}) {
   const router = useRouter();
   const options = useMemo(() => [...poll.options].sort((a, b) => a.position - b.position), [poll.options]);
   const [counts, setCounts] = useState<Map<string, number>>(new Map());
@@ -58,7 +59,14 @@ export function PollCard({ poll, myMandateId, canManage, voters }: { poll: Poll;
   const closed = now ? isClosed(poll, now) : !!poll.closed_at;
   const selection = picked ?? mine;
   const answered = mine.size > 0;
-  const respondents = new Set(named.map((n) => n.mandate_id)).size;
+  // Everybody in the council may answer, but only councillors make a quorum.
+  const seats = new Set(members.map((m) => m.mandateId));
+  const answeredIds = new Set(named.map((n) => n.mandate_id));
+  const respondents = members.filter((m) => answeredIds.has(m.mandateId)).length;
+  const silent = members.filter((m) => !answeredIds.has(m.mandateId));
+  const dates = options.some((o) => o.starts_at);
+  const coming = (id: string) => named.filter((n) => n.option_id === id && seats.has(n.mandate_id)).length;
+  const best = dates && now ? bestDate(options, coming, now) : null;
   const total = [...counts.values()].reduce((a, b) => a + b, 0);
   const showResults = closed || answered || canManage;
   const dirty = picked !== null && (picked.size !== mine.size || [...picked].some((x) => !mine.has(x)));
@@ -67,7 +75,12 @@ export function PollCard({ poll, myMandateId, canManage, voters }: { poll: Poll;
     if (closed || !myMandateId) return;
     setPicked((cur) => {
       const base = new Set(cur ?? mine);
-      if (poll.multi) { if (base.has(id)) base.delete(id); else base.add(id); return base; }
+      if (poll.multi) {
+        if (base.has(id)) base.delete(id); else base.add(id);
+        // "None of these dates" and a date can't both be true.
+        if (dates) for (const o of options) if (o.id !== id && !!o.starts_at !== !!options.find((x) => x.id === id)?.starts_at) base.delete(o.id);
+        return base;
+      }
       return new Set([id]);
     });
   };
@@ -105,7 +118,7 @@ export function PollCard({ poll, myMandateId, canManage, voters }: { poll: Poll;
             {closed ? <Lock className="h-3 w-3" /> : <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />}
             {closed ? 'Zakończona' : 'Trwa'}
           </span>
-          {poll.multi && <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-zinc-400">wiele odpowiedzi</span>}
+          {poll.multi && !dates && <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-zinc-400">wiele odpowiedzi</span>}
           {poll.hide_names && <span className="inline-flex items-center gap-1 rounded-full bg-zinc-800 px-2 py-0.5 text-zinc-400"><EyeOff className="h-3 w-3" />bez nazwisk</span>}
           {!closed && poll.closes_at && (
             <span className="inline-flex items-center gap-1 text-zinc-500"><Clock className="h-3 w-3" />do {deadline(poll.closes_at)}</span>
@@ -114,11 +127,13 @@ export function PollCard({ poll, myMandateId, canManage, voters }: { poll: Poll;
         <h3 className="mt-2.5 text-[17px] font-semibold leading-snug text-zinc-50">{poll.title}</h3>
         {poll.description && <p className="mt-1 whitespace-pre-wrap text-[14px] leading-relaxed text-zinc-400">{poll.description}</p>}
 
+        {dates && !closed && myMandateId && <p className="mt-3 text-[14px] text-zinc-300">Zaznacz wszystkie terminy, w których możesz.</p>}
         <div role={poll.multi ? 'group' : 'radiogroup'} aria-label="Odpowiedzi" className="mt-4 space-y-2">
           {options.map((o) => {
             const on = selection.has(o.id);
             const n = counts.get(o.id) ?? 0;
-            const pct = total ? Math.round((n / total) * 100) : 0;
+            const pct = dates ? Math.round((coming(o.id) / Math.max(1, members.length)) * 100) : total ? Math.round((n / total) * 100) : 0;
+            const quorum = dates && !!o.starts_at && coming(o.id) >= required;
             const names = poll.hide_names ? [] : named.filter((a) => a.option_id === o.id).map((a) => a.mandate?.profile?.full_name ?? '-');
             return (
               <div key={o.id}>
@@ -134,7 +149,8 @@ export function PollCard({ poll, myMandateId, canManage, voters }: { poll: Poll;
                     {on && <Check className="h-3 w-3" strokeWidth={3} />}
                   </span>
                   <span className="relative min-w-0 flex-1 text-[15px] text-zinc-100">{o.label}</span>
-                  {showResults && <span className="relative shrink-0 font-mono text-[13px] tabular-nums text-zinc-400">{n} · {pct}%</span>}
+                  {showResults && quorum && <span className="relative shrink-0 rounded-full bg-emerald-900/50 px-2 py-0.5 text-[12px] font-medium text-emerald-300">kworum</span>}
+                  {showResults && <span className="relative shrink-0 font-mono text-[13px] tabular-nums text-zinc-400">{dates ? coming(o.id) : `${n} · ${pct}%`}</span>}
                 </button>
                 {showResults && names.length > 0 && (
                   <p className="mt-1 px-1 text-[12px] leading-snug text-zinc-500">{names.join(', ')}</p>
@@ -143,6 +159,27 @@ export function PollCard({ poll, myMandateId, canManage, voters }: { poll: Poll;
             );
           })}
         </div>
+
+        {best && showResults && !poll.session_id && (
+          <div className="rise mt-4 rounded-xl border border-emerald-800/60 bg-emerald-950/20 px-4 py-3.5">
+            <p className="flex items-center gap-2 text-[13px] font-medium text-emerald-300"><CalendarCheck className="h-4 w-4 shrink-0" /> Najlepszy termin</p>
+            <p className="mt-1 text-[16px] font-semibold text-zinc-50">{best.label}</p>
+            <p className="mt-0.5 text-[13px] text-zinc-400">
+              Może {coming(best.id)} z {members.length} radnych. {coming(best.id) >= required ? 'Kworum będzie.' : `Do kworum brakuje ${required - coming(best.id)}.`}
+            </p>
+            {canManage && (
+              <Link href={`/${org}/sessions/new?${new URLSearchParams({ ankieta: poll.id, data: plInputs(new Date(best.starts_at!)).date, godzina: plInputs(new Date(best.starts_at!)).time })}`}
+                className="press mt-3 flex h-11 items-center justify-center rounded-xl bg-emerald-600 px-4 text-[15px] font-semibold text-white hover:bg-emerald-500">
+                Zrób z tego posiedzenie
+              </Link>
+            )}
+          </div>
+        )}
+        {poll.session_id && (
+          <Link href={`/${org}/sessions/${poll.session_id}`} className="press mt-4 flex h-11 items-center justify-center gap-2 rounded-xl border border-zinc-700 px-4 text-[15px] font-medium text-zinc-200 hover:border-zinc-500">
+            <CalendarCheck className="h-4 w-4 text-emerald-400" /> Zobacz posiedzenie
+          </Link>
+        )}
 
         {!closed && myMandateId && (dirty || !answered) && (
           <button onClick={save} disabled={busy || !picked || picked.size === 0}
@@ -155,11 +192,14 @@ export function PollCard({ poll, myMandateId, canManage, voters }: { poll: Poll;
             <Check className="h-3.5 w-3.5" strokeWidth={3} /> Odpowiedź zapisana. Możesz ją zmienić do końca ankiety.
           </p>
         )}
+        {dates && canManage && !closed && now > 0 && silent.length > 0 && (
+          <p className="mt-3 px-1 text-[13px] leading-snug text-zinc-500">Bez odpowiedzi: {silent.map((m) => m.name).join(', ')}</p>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/80 px-4 py-2.5">
         <span className="inline-flex items-center gap-1.5 text-[13px] tabular-nums text-zinc-500">
-          <Users className="h-3.5 w-3.5" /> {poll.hide_names ? `${total} ${total === 1 ? "głos" : "głosów"}` : `Odpowiedziało ${respondents} z ${voters}`}
+          <Users className="h-3.5 w-3.5" /> {poll.hide_names ? `${total} ${total === 1 ? "głos" : "głosów"}` : `Odpowiedziało ${respondents} z ${members.length}`}
         </span>
         {canManage && (
           <div className="flex items-center gap-1">

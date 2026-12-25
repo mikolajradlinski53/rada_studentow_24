@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { clsx } from 'clsx';
 import { Check } from 'lucide-react';
+import { BallotWaiting } from '@/components/session/ballot-waiting';
 import { castCount } from '@/lib/use-live-session';
 import { choiceLabels } from '@/components/session/tally';
 import type { Vote, BallotChoice, Mandate } from '@/types/database';
@@ -16,7 +17,7 @@ const CHOICE_STYLE: Record<BallotChoice, string> = {
 // Active motion vote. Casting is two-step (pick → confirm): a ballot can't be
 // changed, and a stray thumb on a phone shouldn't decide it.
 export function MotionVoteCard({
-  vote, voterIds, myBallot, myMandate, isCheckedIn, isChair, presentCount, nameByMandate, onCast, onClose, closing = false,
+  vote, voterIds, myBallot, myMandate, isCheckedIn, isChair, presentCount, nameByMandate, onCast, onClose, closing = false, waiting = false,
 }: {
   vote: Vote;
   /** Who already voted (open votes only) - never how. */
@@ -30,6 +31,8 @@ export function MotionVoteCard({
   onCast: (choice: BallotChoice) => Promise<boolean>;
   onClose: () => void;
   closing?: boolean;
+  /** My ballot is on its way, but there is no network. */
+  waiting?: boolean;
 }) {
   const [picked, setPicked] = useState<BallotChoice | null>(null);
   const [busy, setBusy] = useState(false);
@@ -86,7 +89,8 @@ export function MotionVoteCard({
       )}
 
       {/* Ballot — big thumb targets, stacked on phones */}
-      {myMandate && isCheckedIn && !myBallot && !picked && (
+      {waiting && !myBallot && <BallotWaiting />}
+      {myMandate && isCheckedIn && !myBallot && !waiting && !picked && (
         <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           {(['for', 'against', 'abstain'] as const).map((c) => (
             <button key={c} onClick={() => { setPicked(c); navigator.vibrate?.(15); }}
@@ -97,7 +101,7 @@ export function MotionVoteCard({
         </div>
       )}
 
-      {myMandate && isCheckedIn && !myBallot && picked && (
+      {myMandate && isCheckedIn && !myBallot && !waiting && picked && (
         <div className="mt-5 rounded-xl border border-zinc-700 bg-zinc-950/60 p-4">
           <p className="text-center text-sm text-zinc-400">
             Oddajesz głos{vote.vote_type === 'secret' ? ' tajny' : ''}:

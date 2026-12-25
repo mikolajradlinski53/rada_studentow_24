@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { clsx } from 'clsx';
 import { createClient } from '@/lib/supabase/client';
-import { confirmEarlyEnd, failed } from '@/lib/notify';
+import { BallotWaiting } from '@/components/session/ballot-waiting';
+import { failed } from '@/lib/notify';
 import { electionNote, electionRuleLabel } from '@/lib/election';
 import { fetchElectionResults, outcomeOf } from '@/lib/use-live-session';
 import { broadcastPush } from '@/lib/push-client';
@@ -90,7 +91,7 @@ export function ElectionOpener({ sessionId, item, onOpened, again }: {
 
 /** Active election card — members pick a candidate; chair closes. Anonymous. */
 export function ElectionActive({
-  vote, candidates, myMandate, myBallot, isCheckedIn, isChair, presentCount, onVoted, onChanged,
+  vote, candidates, myMandate, myBallot, isCheckedIn, isChair, presentCount, waiting, onCast, onClose, closing,
 }: {
   vote: Vote;
   candidates: VoteCandidate[];
@@ -99,11 +100,12 @@ export function ElectionActive({
   isCheckedIn: boolean;
   isChair: boolean;
   presentCount: number;
-  /** The server took my ballot. */
-  onVoted: () => void;
-  onChanged: () => void;
+  /** My ballot is on its way, but there is no network. */
+  waiting: boolean;
+  onCast: (candidateIds: string[]) => Promise<boolean>;
+  onClose: () => void;
+  closing: boolean;
 }) {
-  const supabase = createClient();
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const multi = vote.seats > 1;
@@ -119,25 +121,8 @@ export function ElectionActive({
   const submit = async () => {
     if (busy || !myMandate || myBallot || selected.length < 1) return;
     setBusy(true);
-    const { error } = await supabase.rpc('cast_election_ballots', {
-      p_vote_id: vote.id, p_mandate_id: myMandate.id, p_candidate_ids: selected,
-    });
+    await onCast(selected);
     setBusy(false);
-    if (!error) { navigator.vibrate?.(40); onVoted(); }
-    onChanged(); // also after an error: the ballot may have arrived, only the answer got lost
-    if (failed(error, error?.message?.includes('vote_not_open') ? 'Wybory zostały już zamknięte.' : error?.message?.includes('mfa_required') ? 'Najpierw potwierdź logowanie kodem z telefonu. Odśwież stronę.' : error?.message?.includes('not_checked_in') ? 'Głosować mogą tylko osoby obecne. Potwierdź obecność albo poproś prowadzącego o wpisanie na listę.' : error?.message?.includes('duplicate') ? 'Twój głos był już oddany.' : 'Nie udało się oddać głosu.')) return;
-    supabase.rpc('log_audit', { p_action: 'ballot.cast', p_target_type: 'vote', p_target_id: vote.id, p_metadata: { vote_type: 'secret' } }).then(); // sent only once then() is called
-  };
-
-  const close = async () => {
-    if (busy || !confirmEarlyEnd(vote, presentCount)) return;
-    setBusy(true);
-    // Ends the election; with a KR the results wait for its announcement (migration 039).
-    const { error } = await supabase.rpc('tally_vote', { p_vote_id: vote.id });
-    setBusy(false);
-    if (failed(error, 'Nie udało się zakończyć wyborów.')) return;
-    onChanged();
-    await supabase.rpc('log_audit', { p_action: 'vote.closed', p_target_type: 'vote', p_target_id: vote.id, p_metadata: { kind: 'election' } });
   };
 
   return (
@@ -154,7 +139,7 @@ export function ElectionActive({
       <p className="text-base font-medium text-zinc-100">{vote.title}</p>
       <p className="mb-4 mt-0.5 text-[13px] text-zinc-400">Zasada: {electionRuleLabel(vote.election_rule)}.</p>
 
-      {isCheckedIn && !myBallot && candidates.length === 0 ? ( // the vote reaches the phone a moment before its candidates
+      {waiting && !myBallot ? <BallotWaiting /> : isCheckedIn && !myBallot && candidates.length === 0 ? ( // the vote reaches the phone a moment before its candidates
         <p role="status" className="text-center text-sm text-zinc-400">Wczytywanie kandydatów…</p>
       ) : isCheckedIn && !myBallot ? (
         <div className="space-y-3">
@@ -185,7 +170,7 @@ export function ElectionActive({
       )}
 
       {isChair && (
-        <button onClick={close} disabled={busy}
+        <button onClick={onClose} disabled={closing}
           className="disabled:opacity-50 mt-4 w-full rounded-xl border border-amber-600 py-2 text-sm text-amber-300 hover:bg-amber-900/30 transition-colors">
           Zakończ wybory
         </button>

@@ -90,11 +90,11 @@ Uwaga: ${item.approval_note}` : ''}`,
 
   if (event === 'poll_opened') {
     const { data: poll } = await supabase
-      .from('polls').select('title, closes_at, term:terms(organ:organs(org:organizations(slug)))').eq('id', id).maybeSingle();
+      .from('polls').select('title, options:poll_options!poll_options_poll_id_fkey(starts_at), term:terms(organ:organs(org:organizations(slug)))').eq('id', id).maybeSingle();
     if (!poll) return null;
     const slug = (poll as { term?: { organ?: { org?: { slug?: string } } } }).term?.organ?.org?.slug;
     return {
-      title: '📊 Nowa ankieta',
+      title: (poll.options as { starts_at: string | null }[]).some((o) => o.starts_at) ? '📅 Kiedy możesz przyjść?' : '📊 Nowa ankieta',
       body: poll.title,
       url: slug ? `/${slug}/polls` : '/',
       tag: `poll-${id}`,

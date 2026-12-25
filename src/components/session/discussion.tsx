@@ -7,33 +7,10 @@ import { Hand } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { broadcastPush } from '@/lib/push-client';
 import { enactMotion } from '@/lib/motions';
+import { endSpeech, giveFloor, requestLabel as reqLabel, FORMAL_LABEL, TIMED } from '@/lib/floor';
 import { SpeakerTimer } from './speaker-timer';
 import type { FloorRequest, FormalMotionType, Mandate, Session } from '@/types/database';
 import { BreakBanner } from './break-banner';
-
-const KIND_LABEL: Record<FloorRequest['kind'], string> = {
-  speak: 'Zabranie głosu',
-  ad_vocem: 'Ad vocem',
-  formal: 'Wniosek formalny',
-};
-
-const FORMAL_LABEL: Record<FormalMotionType, string> = {
-  break: 'Przerwa',
-  extend_time: 'Przedłużenie czasu',
-  close_list: 'Zamknięcie listy mówców',
-  reconsider: 'Reasumpcja',
-  other: 'Inny wniosek',
-};
-
-const TIMED: FormalMotionType[] = ['break', 'extend_time'];
-
-function reqLabel(r: FloorRequest): string {
-  if (r.kind === 'formal') {
-    const base = r.formal_type ? FORMAL_LABEL[r.formal_type] : 'Wniosek formalny';
-    return TIMED.includes(r.formal_type ?? 'other') && r.minutes ? `${base} (${r.minutes} min)` : base;
-  }
-  return KIND_LABEL[r.kind];
-}
 
 export function Discussion({
   sessionId, session, floorRequests, myMandate, isChair, canOpenVote, onChanged,
@@ -88,16 +65,10 @@ export function Discussion({
     failed(error, 'Nie udało się wycofać zgłoszenia.');
   };
   const callSpeaker = async (id: string) => {
-    const { error: e1 } = await supabase.from('floor_requests').update({ status: 'done', ended_at: now() }).eq('session_id', sessionId).eq('status', 'speaking');
-    if (failed(e1, 'Nie udało się zakończyć poprzedniej wypowiedzi.')) return;
-    const { error } = await supabase.from('floor_requests').update({ status: 'speaking', called_at: now() }).eq('id', id);
-    done(error);
-    failed(error, 'Nie udało się udzielić głosu.');
+    if (await giveFloor(supabase, sessionId, id)) onChanged?.();
   };
   const endSpeaker = async (id: string) => {
-    const { error } = await supabase.from('floor_requests').update({ status: 'done', ended_at: now() }).eq('id', id);
-    done(error);
-    failed(error, 'Nie udało się zakończyć wypowiedzi.');
+    if (await endSpeech(supabase, id)) onChanged?.();
   };
   const setLimit = async (seconds: number) => {
     const { error } = await supabase.from('sessions').update({ speech_limit_seconds: seconds || null }).eq('id', sessionId);

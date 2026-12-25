@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { broadcastPush } from '@/lib/push-client';
 import { failed } from '@/lib/notify';
 
-export function StartSessionButtonClient({ sessionId, org, waitingForKr = 0 }: { sessionId: string; org: string; waitingForKr?: number }) {
+export function StartSessionButtonClient({ sessionId, org, waitingForKr = 0, stay }: { sessionId: string; org: string; waitingForKr?: number; /** Instead of going to the live page. */ stay?: () => void }) {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
 
@@ -26,7 +26,8 @@ export function StartSessionButtonClient({ sessionId, org, waitingForKr = 0 }: {
     await supabase.rpc('log_audit', { p_action: 'session.opened', p_target_type: 'session', p_target_id: sessionId, p_metadata: {} });
     broadcastPush('session_opened', sessionId);
 
-    router.push(`/${org}/sessions/${sessionId}/live`);
+    if (stay) stay();
+    else router.push(`/${org}/sessions/${sessionId}/live`);
   };
 
   return (

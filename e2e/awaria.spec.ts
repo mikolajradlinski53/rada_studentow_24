@@ -79,17 +79,17 @@ test('20 telefonów i zrywająca się sieć', async ({ browser, baseURL }) => {
     await Promise.all(lost.map((p) => expect(yes(p.page)).toBeVisible({ timeout: 30_000 })));
   });
 
-  await test.step('Głos wysłany bez sieci: komunikat i druga próba', async () => {
+  await test.step('Głos oddany bez sieci czeka i wysyła się sam', async () => {
     const { page, net } = phones[16];
     await yes(page).click();
     await net.off();
     await page.getByRole('button', { name: 'Potwierdzam' }).click();
-    await expect.poll(() => problems.filter((x) => x.includes('Nie udało się oddać głosu')).length).toBe(1);
+    await expect(page.getByText('Głos czeka na sieć')).toBeVisible();
+    await expect(yes(page)).toHaveCount(0);
     await expect(done(page)).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath('glos-czeka.png') });
     await net.on();
-    await yes(page).click();
-    await page.getByRole('button', { name: 'Potwierdzam' }).click();
-    await expect(done(page)).toBeVisible();
+    await expect(done(page)).toBeVisible({ timeout: 30_000 }); // nobody touches the phone
   });
 
   await test.step('Głos dotarł, ale odpowiedź zginęła: telefon wie, że zagłosował', async () => {
@@ -97,7 +97,7 @@ test('20 telefonów i zrywająca się sieć', async ({ browser, baseURL }) => {
     await page.route('**/rpc/cast_ballot', async (r) => { await r.fetch(); await r.abort(); }, { times: 1 });
     await yes(page).click();
     await page.getByRole('button', { name: 'Potwierdzam' }).click();
-    await expect(done(page)).toBeVisible();
+    await expect(done(page)).toBeVisible({ timeout: 30_000 });
     await expect(yes(page)).toHaveCount(0);
   });
 
@@ -112,10 +112,10 @@ test('20 telefonów i zrywająca się sieć', async ({ browser, baseURL }) => {
     await phones[0].page.reload();
     await expect(done(phones[0].page)).toBeVisible();
     await expect(yes(phones[0].page)).toHaveCount(0);
-    // The log says who voted, never how. The phone that lost the answer didn't get to report it.
+    // The log says who voted, never how.
     const { data: open } = await db.from('votes').select('id').eq('session_id', id).single();
     const logged = async () => (await db.from('audit_log').select('id', { count: 'exact', head: true }).eq('action', 'ballot.cast').eq('target_id', open!.id)).count;
-    await expect.poll(logged).toBe(19);
+    await expect.poll(logged).toBe(20);
   });
 
   await test.step('Rzutnik bez sieci w chwili zamknięcia sam pokazuje wynik', async () => {
@@ -150,8 +150,12 @@ test('20 telefonów i zrywająca się sieć', async ({ browser, baseURL }) => {
     await chair.getByText('Regulamin').first().waitFor();
     await chair.getByRole('button', { name: 'Głosuj jawnie' }).last().click();
     await Promise.all(phones.map(({ page }) => yes(page).click({ timeout: 30_000 })));
+    const cut = phones[19];
+    await cut.net.off(); // its ballot will come too late
+    await cut.page.getByRole('button', { name: 'Potwierdzam' }).click();
+    await expect(cut.page.getByText('Głos czeka na sieć')).toBeVisible();
     await Promise.all([
-      ...phones.map(({ page }) => page.getByRole('button', { name: 'Potwierdzam' }).click().catch(() => {})), // may close first
+      ...phones.slice(0, 19).map(({ page }) => page.getByRole('button', { name: 'Potwierdzam' }).click().catch(() => {})), // may close first
       chair.getByRole('button', { name: 'Zakończ głosowanie' }).click(),
     ]);
     const second = async () => (await db.from('votes').select('id, status, votes_for, secret_cast_count').eq('session_id', id).neq('id', vote!.id).single()).data!;
@@ -162,8 +166,12 @@ test('20 telefonów i zrywająca się sieć', async ({ browser, baseURL }) => {
     console.log(`Głosy przyjęte przed zamknięciem: ${cast.count} z 20`);
     expect(v.votes_for).toBe(cast.count);
     expect(v.secret_cast_count).toBe(cast.count);
+    await cut.net.on();
+    await expect(cut.page.getByText('Twój głos nie dotarł na czas')).toBeVisible({ timeout: 30_000 });
+    await cut.page.screenshot({ path: test.info().outputPath('glos-za-pozno.png') });
+    expect((await db.from('ballots').select('id').eq('vote_id', v.id).eq('mandate_id', council.councillors[19].mandateId)).data).toEqual([]);
   });
 
-  const expected = ['Nie udało się oddać głosu', 'Głosowanie zostało już zamknięte'];
+  const expected = ['Głosowanie zostało już zamknięte'];
   expect(problems.filter((x) => !expected.some((e) => x.includes(e)))).toEqual([]);
 });

@@ -119,6 +119,10 @@ nie przepuści (albo odwrotnie: baza przepuści, czego UI nie pokazuje).
     powiadomień tylko prowadzącemu, tylko radnych bez odpowiedzi „będę / nie będę”
     i nie częściej niż co 12 godzin na posiedzenie.
 
+16. **Dobieranie terminu to ankieta (migracja 068).** Data siedzi w `poll_options.starts_at`,
+    uprawnienia są te same co w każdej ankiecie. `polls.session_id` wskazuje posiedzenie, które
+    z niej powstało, i musi ono być z tej samej kadencji (`guard_poll_session`).
+
 ## Jak sprawdzić nową regułę
 
 Stałe testy: `npm run db:test` ([access-rules.sql](../supabase/tests/access-rules.sql)).

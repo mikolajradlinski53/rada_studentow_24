@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { clsx } from 'clsx';
 import { Plus, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { broadcastPush } from '@/lib/push-client';
+import { createPoll } from '@/lib/polls';
 import { Sheet } from '@/components/ui/sheet';
 
 export function NewPollButton({ termId }: { termId: string }) {
@@ -28,20 +28,14 @@ export function NewPollButton({ termId }: { termId: string }) {
   const create = async () => {
     if (!valid) return;
     setBusy(true); setError(null);
-    const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    const { data: poll, error: e1 } = await supabase.from('polls').insert({
+    const ok = await createPoll(createClient(), {
       term_id: termId, title: title.trim(), description: description.trim() || null,
       multi, hide_names: hideNames,
       // datetime-local is the user's local wall clock -> real instant.
       closes_at: closesAt ? new Date(closesAt).toISOString() : null,
-      created_by: user?.id ?? null,
-    }).select('id').single();
-    if (e1 || !poll) { setBusy(false); setError('Nie udało się utworzyć ankiety.'); return; }
-    const { error: e2 } = await supabase.from('poll_options').insert(clean.map((label, position) => ({ poll_id: poll.id, label, position })));
+    }, clean.map((label) => ({ label })));
     setBusy(false);
-    if (e2) { await supabase.from('polls').delete().eq('id', poll.id); setError('Nie udało się zapisać odpowiedzi.'); return; }
-    broadcastPush('poll_opened', poll.id);
+    if (!ok) { setError('Nie udało się utworzyć ankiety.'); return; }
     reset(); setOpen(false); router.refresh();
   };
 
@@ -59,7 +53,7 @@ export function NewPollButton({ termId }: { termId: string }) {
           <div>
             <label htmlFor="p-title" className={label}>Pytanie</label>
             <input id="p-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200}
-              placeholder="np. Który termin następnego posiedzenia?" className={field} />
+              placeholder="np. Jaki kolor bluz wybieramy?" className={field} />
           </div>
           <div>
             <label htmlFor="p-desc" className={label}>Opis <span className="font-normal text-zinc-600">(opcjonalnie)</span></label>

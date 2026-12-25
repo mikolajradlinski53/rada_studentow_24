@@ -595,7 +595,18 @@ begin
     (482, 'nudge: outsider', 'not_authorized', z, format('select claim_rsvp_nudge(%L)', nxt)),
     (483, 'nudge: a sitting under way', 'wrong_step', a, format('select claim_rsvp_nudge(%L)', live)),
     (484, 'nudge: only who hasn''t answered', 'ok', a, format('select 1 from (select array_agg(sub_endpoint) e from claim_rsvp_nudge(%L)) q where ''https://probe/b''=any(e) and not e && array[''https://probe/c'',''https://probe/d'']', nxt)),
-    (485, 'nudge: again at once', 'nudge_too_soon', a, format('select claim_rsvp_nudge(%L)', nxt))
+    (485, 'nudge: again at once', 'nudge_too_soon', a, format('select claim_rsvp_nudge(%L)', nxt)),
+    (486, 'dates: councillor asks', 'row-level security', b, format('insert into polls(term_id,title,multi) values(%L,''when'',true)', t1)),
+    (487, 'dates: chair asks', 'ok', a, format('insert into polls(term_id,title,multi) values(%L,''when'',true)', t1)),
+    (488, 'dates: ... with a date', 'ok', a, 'insert into poll_options(poll_id,label,starts_at) select id,''d1'',now()+interval ''5 days'' from polls where title=''when'''),
+    (489, 'dates: councillor can come', 'ok', b, format('select poll_answer((select id from polls where title=''when''),%L,array(select id from poll_options where label=''d1''))', mb)),
+    (490, 'dates: councillor sees the date', 'ok', c, 'select 1 from poll_options where label=''d1'' and starts_at is not null'),
+    (491, 'dates: outsider', 'rows=0', z, 'select 1 from poll_options where label=''d1'''),
+    (492, 'dates: moved after an answer', 'poll_answered', a, 'update poll_options set starts_at=now() where label=''d1'''),
+    (493, 'dates: councillor ties it to a sitting', 'rows=0', b, format('update polls set session_id=%L where title=''when''', nxt)),
+    (494, 'dates: a sitting of another council', 'session_of_another_term', a, format('update polls set session_id=%L where title=''when''', (select x.id from sessions x where x.term_id <> t1 limit 1))),
+    (495, 'dates: chair ties it to the new sitting', 'ok', a, format('update polls set session_id=%L, closed_at=now() where title=''when''', nxt)),
+    (496, 'dates: too late to answer', 'row-level security', c, format('select poll_answer((select id from polls where title=''when''),%L,array(select id from poll_options where label=''d1''))', mc))
   ) q(n, step, expected, uid, q) loop
     insert into cases (n, step, expected, uid, q, aal) values (r.n, r.step, r.expected, r.uid, r.q, 'aal2');
   end loop;

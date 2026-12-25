@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter, useParams } from 'next/navigation';
-import { ChevronLeft } from 'lucide-react';
+import { useRouter, useParams, useSearchParams } from 'next/navigation';
+import { CalendarSearch, ChevronLeft } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { FIXED_AGENDA, previousAgenda, type AgendaStart, type DraftItem } from '@/lib/agenda-templates';
 import { broadcastPush } from '@/lib/push-client';
@@ -27,6 +27,11 @@ const field = 'h-12 w-full rounded-xl border border-zinc-700 bg-zinc-800/80 px-4
 export default function NewSessionPage() {
   const router = useRouter();
   const { org: orgSlug } = useParams<{ org: string }>();
+  // Dates chosen together with the council (Ankiety) arrive in the address.
+  const query = useSearchParams();
+  const pollId = /^[0-9a-f-]{36}$/.test(query.get('ankieta') ?? '') ? query.get('ankieta') : null;
+  const date = /^\d{4}-\d\d-\d\d$/.test(query.get('data') ?? '') ? query.get('data')! : undefined;
+  const time = /^\d\d:\d\d$/.test(query.get('godzina') ?? '') ? query.get('godzina')! : '17:00';
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [type, setType] = useState<(typeof TYPES)[number]['value']>('regular');
@@ -98,6 +103,11 @@ export default function NewSessionPage() {
       return;
     }
 
+    if (pollId) {
+      const { error: pollError } = await supabase.from('polls').update({ session_id: session.id, closed_at: new Date().toISOString() }).eq('id', pollId);
+      failed(pollError, 'Posiedzenie jest utworzone, ale nie udało się zakończyć ankiety o termin. Zakończ ją w Ankietach.');
+    }
+
     if (items.length) {
       const { data: added, error: agendaError } = await supabase.from('agenda_items')
         .insert(items.map((item, i) => ({ ...item, session_id: session.id, position: i + 1 }))).select('id, approval_status');
@@ -133,13 +143,19 @@ export default function NewSessionPage() {
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
             <label htmlFor="date" className="block px-1 text-[13px] font-medium text-zinc-400">Data</label>
-            <input id="date" name="date" type="date" required className={field} />
+            <input id="date" name="date" type="date" required defaultValue={date} className={field} />
           </div>
           <div className="space-y-2">
             <label htmlFor="time" className="block px-1 text-[13px] font-medium text-zinc-400">Godzina</label>
-            <input id="time" name="time" type="time" required defaultValue="17:00" className={field} />
+            <input id="time" name="time" type="time" required defaultValue={time} className={field} />
           </div>
         </div>
+
+        {!pollId && (
+          <Link href={`/${orgSlug}/polls?terminy=1`} className="press -mt-3 inline-flex h-9 items-center gap-1.5 rounded-xl px-1 text-[14px] font-medium text-indigo-300 hover:text-indigo-200">
+            <CalendarSearch className="h-4 w-4" /> Nie wiesz kiedy? Dobierz termin z radnymi
+          </Link>
+        )}
 
         <Segmented label="Typ" options={TYPES} value={type} onChange={setType} />
         <Segmented label="Tryb" options={MODES} value={mode} onChange={setMode}

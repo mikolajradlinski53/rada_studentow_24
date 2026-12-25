@@ -8,26 +8,25 @@ import { useLiveSession } from '@/lib/use-live-session';
 import { RESULT_TONE, resultLabel } from '@/components/session/tally';
 import { Discussion } from '@/components/session/discussion';
 import { RollCall } from '@/components/session/roll-call';
-import { ElectionOpener, ElectionActive, ElectionResultRow } from '@/components/session/election';
+import { ElectionOpener, ElectionResultRow } from '@/components/session/election';
 import { Transmission } from '@/components/session/transmission';
-import { MotionVoteCard } from '@/components/session/motion-vote';
+import { ActiveVote } from '@/components/session/active-vote';
+import { ItemVotes } from '@/components/session/item-votes';
 import { AgendaMaterials } from '@/components/session/agenda-materials';
-import { PendingVoters } from '@/components/session/pending-voters';
 import { ItemAmendments } from '@/components/session/amendments';
 import { AttendanceHall, missingToQuorum } from '@/components/session/hall';
-import { useAmendments, type Amendment } from '@/lib/use-amendments';
+import { useAmendments } from '@/lib/use-amendments';
 import { AgendaComments } from '@/components/session/agenda-comments';
 import { NotificationNudge } from '@/components/pwa/notification-toggle';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ClosedVoteCard, NamedBreakdownToggle, PendingAnnouncement } from '@/components/session/vote-result';
-import { Check, MonitorUp, ScrollText, ShieldCheck, Square, X } from 'lucide-react';
+import { Check, Gavel, MonitorUp, ScrollText, ShieldCheck, Square, X } from 'lucide-react';
 import { ScrutinyCommittee } from '@/components/session/scrutiny-committee';
-import { broadcastPush } from '@/lib/push-client';
 import { useWakeLock } from '@/lib/use-wake-lock';
-import { settleMotionVote } from '@/lib/motions';
+import { useChair, useSessionAuditor } from '@/lib/use-chair';
 import { isVotingRole } from '@/lib/roles';
-import { confirmEarlyEnd, failed } from '@/lib/notify';
-import type { AgendaItem, Vote, BallotChoice, VoteType } from '@/types/database';
+import { failed } from '@/lib/notify';
+import type { Vote } from '@/types/database';
 
 export default function LiveSessionPage({ params }: { params: Promise<{ org: string; id: string }> }) {
   const [org, setOrg] = useState('');
@@ -38,39 +37,17 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
     params.then((p) => { setOrg(p.org); setSessionId(p.id); });
   }, [params]);
 
+  const data = useLiveSession(sessionId);
   const {
-    loading, offline, session, agendaItems, attendance, activeVote, closedVotes, openVoterIds,
-    myMandate, myBallot, quorum, presentCount, roster, candidates, floorRequests, isPlatformAdmin, refetch, markMyBallot,
-  } = useLiveSession(sessionId);
+    loading, offline, session, agendaItems, attendance, activeVote, closedVotes,
+    myMandate, quorum, presentCount, roster, floorRequests, refetch,
+  } = data;
   const { amendments, reload: reloadAmendments } = useAmendments(sessionId, () => void refetch());
-  // One action at a time: a second tap on slow wi-fi must not send it twice.
-  const [busy, setBusy] = useState(false);
-  const once = (action: () => Promise<void>) => async () => {
-    if (busy) return;
-    setBusy(true);
-    try { await action(); } finally { setBusy(false); }
-  };
+  const { busy, once, isChair, setItemStatus, openVote, openAmendmentVote, closeVote, closeSession } = useChair(sessionId, data, reloadAmendments);
   const [dismissedId, setDismissedId] = useState<string | null>(null);
 
-  // Komisja Skrutacyjna of this sitting (or the KR when none is appointed) sees
-  // and announces results - decided by the DB (migration 044), not by role.
   const pendingCount = closedVotes.filter((v) => !v.results_announced_at).length;
-  const [isAuditor, setIsAuditor] = useState(false);
-  useEffect(() => {
-    if (!sessionId) return;
-    let live = true;
-    supabase.rpc('user_is_session_auditor', { p_session_id: sessionId })
-      .then(({ data }) => { if (live) setIsAuditor(data === true); });
-    return () => { live = false; };
-    // Re-checked when a result starts waiting (the committee may have changed meanwhile).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, pendingCount]);
-
-  const isChair =
-    isPlatformAdmin ||
-    myMandate?.role === 'chair' ||
-    myMandate?.role === 'admin' ||
-    (!!session?.chaired_by && session.chaired_by === myMandate?.profile_id);
+  const isAuditor = useSessionAuditor(sessionId, pendingCount);
 
   // Keep the screen on for the whole sitting — a locked phone misses votes.
   useWakeLock(session?.status === 'in_progress');
@@ -114,102 +91,6 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
     void refetch(); // own action: show it now, don't wait for the realtime round
   };
 
-  // Current agenda item: starting one completes the previous (projector + highlight follow).
-  const setItemStatus = async (item: AgendaItem, status: 'in_progress' | 'completed') => {
-    if (status === 'in_progress') {
-      const { error: e1 } = await supabase.from('agenda_items').update({ status: 'completed' })
-        .eq('session_id', sessionId).eq('status', 'in_progress').neq('id', item.id);
-      if (failed(e1, 'Nie udało się zakończyć poprzedniego punktu.')) return;
-    }
-    const at = new Date().toISOString();
-    const { error } = await supabase.from('agenda_items')
-      .update(status === 'in_progress' ? { status, started_at: at } : { status, ended_at: at }).eq('id', item.id);
-    if (failed(error, 'Nie udało się zmienić punktu porządku obrad.')) return;
-    void refetch();
-  };
-
-  const openVote = async (item: AgendaItem, voteType: VoteType, kind: 'motion' | 'opinion' = 'motion') => {
-    // A second vote on the same item is legitimate only as a deliberate re-vote.
-    if (closedVotes.some((v) => v.agenda_item_id === item.id && !v.amendment_id && !v.floor_request_id)
-      && !confirm('Ten punkt był już głosowany. Otworzyć ponowne głosowanie (reasumpcja)?')) return;
-    const { data: created, error } = await supabase.from('votes').insert({
-      session_id: sessionId,
-      agenda_item_id: item.id,
-      title: `${kind === 'opinion' ? 'Opinia' : 'Głosowanie'}: ${item.title}`,
-      vote_type: voteType,
-      vote_kind: kind,
-      question: item.vote_question ?? null,
-      status: 'open',
-      opened_at: new Date().toISOString(),
-    }).select('id').single();
-    if (failed(error, error?.message?.includes('vote_type_mismatch') ? 'Ten punkt ma ustalony inny rodzaj głosowania (jawne/tajne).'
-      : error?.message?.includes('amendments_first') ? 'Najpierw rozstrzygnij zgłoszone poprawki do tego punktu.'
-      : error?.message?.includes('votes_one_open') ? 'Trwa już inne głosowanie.' : 'Nie udało się otworzyć głosowania.')) { void reloadAmendments(); return; }
-    if (item.status !== 'in_progress') await setItemStatus(item, 'in_progress');
-    if (created) {
-      await supabase.rpc('log_audit', { p_action: 'vote.opened', p_target_type: 'vote', p_target_id: created.id, p_metadata: { vote_type: voteType } });
-      broadcastPush('vote_opened', created.id);
-    }
-    void refetch();
-  };
-
-  const openAmendmentVote = async (item: AgendaItem, a: Amendment, type: VoteType) => {
-    const { data: voteId, error } = await supabase.rpc('open_amendment_vote', { p_id: a.id, p_type: type });
-    if (failed(error, error?.message?.includes('text_changed') ? 'Ten fragment projektu już się zmienił. Pomiń tę poprawkę albo zgłoś nową.'
-      : error?.message?.includes('votes_one_open') ? 'Trwa już inne głosowanie.'
-      : error?.message?.includes('wrong_step') ? 'Ta poprawka jest już rozstrzygnięta.' : 'Nie udało się otworzyć głosowania.')) { void reloadAmendments(); return; }
-    if (item.status !== 'in_progress') await setItemStatus(item, 'in_progress');
-    broadcastPush('vote_opened', voteId as string);
-    void refetch();
-  };
-
-  const closeVote = async () => {
-    if (!activeVote || !confirmEarlyEnd(activeVote, presentCount)) return;
-    const { error } = await supabase.rpc('tally_vote', { p_vote_id: activeVote.id });
-    if (failed(error, 'Nie udało się zamknąć głosowania.')) return;
-    await supabase.rpc('log_audit', { p_action: 'vote.closed', p_target_type: 'vote', p_target_id: activeVote.id, p_metadata: {} });
-    // Procedural vote on a formal motion: passed -> enact (e.g. start the break), else reject.
-    await settleMotionVote(supabase, sessionId, activeVote.id);
-    void refetch();
-  };
-
-  const castBallot = async (choice: BallotChoice): Promise<boolean> => {
-    if (!activeVote || !myMandate || myBallot) return false;
-    const { error } = await supabase.rpc('cast_ballot', {
-      p_vote_id: activeVote.id, p_mandate_id: myMandate.id, p_choice: choice,
-    });
-    if (error) {
-      const m = error.message ?? '';
-      failed(error, m.includes('vote_not_open') ? 'Głosowanie zostało już zamknięte.'
-        : m.includes('duplicate') ? 'Twój głos był już oddany wcześniej.'
-        : m.includes('mfa_required') ? 'Najpierw potwierdź logowanie kodem z telefonu. Odśwież stronę.'
-        : m.includes('not_checked_in') ? 'Głosować mogą tylko osoby obecne. Potwierdź obecność albo poproś prowadzącego o wpisanie na listę.'
-        : m.includes('not_a_voting_member') ? 'Nie masz prawa głosu w tym głosowaniu.'
-        : 'Nie udało się oddać głosu.');
-      void refetch();
-      return false;
-    }
-    navigator.vibrate?.(40);
-    markMyBallot(choice); // the server accepted it - show 'Głos oddany' now
-    // Records participation only (never the choice) — keeps secret votes anonymous. Not awaited.
-    supabase.rpc('log_audit', { p_action: 'ballot.cast', p_target_type: 'vote', p_target_id: activeVote.id, p_metadata: { vote_type: activeVote.vote_type } }).then(); // sent only once then() is called
-    void refetch();
-    return true;
-  };
-
-  const closeSession = async () => {
-    if (!confirm('Zamknąć posiedzenie?')) return;
-    const { error } = await supabase.from('sessions')
-      .update({ status: 'protocol_pending', closed_at: new Date().toISOString() })
-      .eq('id', sessionId);
-    if (failed(error, error?.message?.includes('results_not_announced')
-      ? 'Wyniki części głosowań czekają na ogłoszenie przez Komisję Skrutacyjną. Zamknij posiedzenie po ogłoszeniu.'
-      : error?.message?.includes('vote_still_open') ? 'Trwa głosowanie. Najpierw je zakończ.'
-      : 'Nie udało się zamknąć posiedzenia.')) return;
-    await supabase.rpc('log_audit', { p_action: 'session.closed', p_target_type: 'session', p_target_id: sessionId, p_metadata: {} });
-    void refetch();
-  };
-
   // === RENDER ===
   if (loading) {
     return (
@@ -244,10 +125,6 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
   const canVote = isVotingRole(myMandate?.role);
   const eligible = quorum?.total_seats ?? presentCount;
 
-  // mandate_id -> name, for open-vote voter chips
-  const nameByMandate = new Map(
-    attendance.map((a) => [a.mandate_id, a.mandate?.profile?.full_name ?? '-'])
-  );
   // Ended but not yet announced by the committee (migrations 039/044) vs announced results.
   const pendingVotes = closedVotes.filter((v) => !v.results_announced_at);
   const lastMotion = closedVotes.find((v) => v.vote_kind !== 'election' && !!v.results_announced_at) ?? null;
@@ -281,6 +158,12 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
           >
             <MonitorUp className="h-4 w-4" /> Widok rzutnika
           </Link>
+          {isChair && live && (
+            <Link href={`/${org}/prowadzenie/${sessionId}`}
+              className="press inline-flex h-10 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 text-[14px] font-semibold text-white hover:bg-indigo-500">
+              <Gavel className="h-4 w-4" /> Tryb prowadzącego
+            </Link>
+          )}
           {(isChair || myMandate?.role === 'secretary') && (
             <Link href={`/${org}/sessions/${sessionId}/protocol`} target="_blank"
               className="press inline-flex h-10 items-center gap-1.5 rounded-xl border border-zinc-700 px-3.5 text-[14px] font-medium text-zinc-200 hover:border-zinc-500">
@@ -371,44 +254,9 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
       )}
 
       {/* Active vote — right under attendance, the one thing a member is here for */}
-      {activeVote && (
-        <div ref={voteCardRef} className="scroll-mt-4">
-          {activeVote.vote_kind === 'election' ? (
-            <ElectionActive
-              key={activeVote.id}
-              vote={activeVote}
-              candidates={candidates}
-              myMandate={canVote ? myMandate : null}
-              myBallot={myBallot}
-              isCheckedIn={isCheckedIn && canVote}
-              isChair={isChair}
-              presentCount={presentCount}
-              onVoted={() => markMyBallot('for')}
-              onChanged={() => void refetch()}
-            />
-          ) : (
-            <MotionVoteCard
-              key={activeVote.id}
-              vote={activeVote}
-              voterIds={openVoterIds}
-              myBallot={myBallot}
-              myMandate={canVote ? myMandate : null}
-              isCheckedIn={isCheckedIn && canVote}
-              isChair={isChair}
-              presentCount={presentCount}
-              nameByMandate={nameByMandate}
-              onCast={castBallot}
-              onClose={once(closeVote)}
-              closing={busy}
-            />
-          )}
-          {isChair && (
-            <div className="mt-3">
-              <PendingVoters vote={activeVote} attendance={attendance} openVoterIds={openVoterIds} />
-            </div>
-          )}
-        </div>
-      )}
+      <div ref={voteCardRef} className="scroll-mt-4 empty:hidden">
+        <ActiveVote live={data} isChair={isChair} onClose={once(closeVote)} closing={busy} />
+      </div>
 
       {/* Ended, waiting for the committee to announce (it sees the result + 'Ogłoś wyniki') */}
       {!activeVote && pendingVotes.map((v) => (
@@ -523,7 +371,7 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
                 <AgendaMaterials itemId={item.id} sessionId={sessionId} canEdit={false} />
                 <AgendaComments itemId={item.id} myMandateId={myMandate?.id} canModerate={isChair} />
               </div>
-              <VoteResults votes={closedVotes.filter((v) => v.agenda_item_id === item.id)}
+              <ItemVotes votes={closedVotes.filter((v) => v.agenda_item_id === item.id)}
                 runoff={isChair && !activeVote && session.status === 'in_progress' && item.status !== 'completed' ? { sessionId, item } : undefined} />
             </div>
           ))}
@@ -531,34 +379,6 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
       </div>
 
       <PastVotesSection votes={closedVotes} />
-    </div>
-  );
-}
-
-// Closed votes for an agenda item
-function VoteResults({ votes, runoff }: { votes: Vote[]; runoff?: { sessionId: string; item: AgendaItem } }) {
-  if (!votes.length) return null;
-  const elections = votes.filter((v) => v.vote_kind === 'election'); // newest first
-  return (
-    <div className="mt-2 space-y-1.5">
-      {votes.map((v) => !v.results_announced_at ? (
-        <div key={v.id} className="pl-7 text-xs text-amber-300">Zakończone · wyniki ogłosi Komisja Skrutacyjna</div>
-      ) : v.vote_kind === 'election' ? (
-        <div key={v.id}>
-          <div className="pl-7 text-xs font-medium text-amber-300">Wynik wyborów ({v.secret_cast_count} głosów)</div>
-          <ElectionResultRow vote={v} runoff={runoff && v.id === elections[0].id ? { ...runoff, round: elections.length + 1 } : undefined} />
-        </div>
-      ) : (
-        <div key={v.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs pl-7">
-          {v.amendment_id && <span className="text-zinc-300">{v.title.split(':')[0]}</span>}
-          <span className={clsx('pop rounded-full px-2 py-0.5 font-medium', RESULT_TONE[v.result ?? 'rejected'])}>
-            {resultLabel(v)}
-          </span>
-          <span className="text-zinc-500">
-            {v.vote_kind === 'opinion' ? 'Pozytywnie' : 'Za'}: {v.votes_for} · {v.vote_kind === 'opinion' ? 'Negatywnie' : 'Przeciw'}: {v.votes_against} · Wstrzym.: {v.votes_abstain}
-          </span>
-        </div>
-      ))}
     </div>
   );
 }
