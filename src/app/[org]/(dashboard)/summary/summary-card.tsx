@@ -66,7 +66,7 @@ export function SummaryCard({ data, orgName, term, accent }: { data: TermSummary
     setBusy(false);
   };
 
-  const toggle = (k: StatKey) => setStats((cur) => (cur.includes(k) ? (cur.length > 1 ? cur.filter((x) => x !== k) : cur) : [...cur, k].slice(-MAX_STATS)));
+  const toggle = (k: StatKey) => setStats((cur) => (cur.includes(k) ? (cur.length > 1 ? cur.filter((x) => x !== k) : cur) : [...cur.slice(0, MAX_STATS - 1), k]));
   const alt = `${orgName}, kadencja ${term}: ${stats.map((k) => { const s = STATS.find((x) => x.key === k)!; const n = data[k] ?? 0; return `${s.value(n)} ${s.label(n)}`; }).join(', ')}`;
   const button = 'press flex h-12 items-center justify-center gap-2 rounded-xl px-4 text-[15px] disabled:opacity-50';
 

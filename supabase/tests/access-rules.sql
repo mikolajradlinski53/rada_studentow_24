@@ -482,7 +482,7 @@ reset role;
 -- Proposals and amendments (migration 066). 1 chair, 2 author, 3 councillor, 5 KR, 6 someone from outside.
 do $$
 declare
-  a uuid; b uuid; c uuid; d uuid; z uuid; org uuid; org_an uuid; t1 uuid; mb uuid; mc uuid; nxt uuid; live uuid; it uuid; it2 uuid; am uuid; r record; px text; ax text;
+  a uuid; b uuid; c uuid; d uuid; z uuid; org uuid; org_an uuid; t1 uuid; mb uuid; mc uuid; nxt uuid; live uuid; t2 uuid; s2 uuid; i2 uuid; v2 uuid; m2 uuid; m3 uuid; it uuid; it2 uuid; am uuid; r record; px text; ax text;
 begin
   select uid into a from cases where n = 1; select uid into b from cases where n = 2; select uid into c from cases where n = 3;
   select uid into d from cases where n = 6; select uid into z from cases where n = 253;
@@ -498,6 +498,19 @@ begin
   insert into agenda_items (session_id, position, title, item_type, description) values (live, 1, 'Budget', 'resolution', 'Rada daje 100 zł. Rada dziękuje.') returning id into it;
   insert into agenda_items (session_id, position, title, item_type) values (live, 2, 'Talk', 'discussion') returning id into it2;
   insert into attendance (session_id, mandate_id, status) values (live, mb, 'present'), (live, mc, 'present');
+
+  -- The same council type with a Komisja Rewizyjna (3): results wait for it. Two amendments, one ends level.
+  insert into organs (org_id, name, short_name, total_seats) values (org, 'probe', 'P2', 2) returning id into org_an;
+  insert into terms (organ_id, label, starts_at, ends_at, is_active) values (org_an, 'T1', '2025-10-01', '2026-09-30', true) returning id into t2;
+  insert into mandates (term_id, profile_id, role) values (t2, a, 'chair'), (t2, c, 'auditor');
+  insert into mandates (term_id, profile_id, role) values (t2, b, 'member') returning id into m2;
+  insert into mandates (term_id, profile_id, role) values (t2, d, 'member') returning id into m3;
+  insert into sessions (organ_id, term_id, title, scheduled_at, status, opened_at) values (org_an, t2, 'kr', now(), 'in_progress', now()) returning id into s2;
+  insert into attendance (session_id, mandate_id, status) values (s2, m2, 'present'), (s2, m3, 'present');
+  insert into agenda_items (session_id, position, title, item_type, description) values (s2, 1, 'Budget', 'resolution', 'one two') returning id into i2;
+  update agenda_items set approval_status = 'approved' where id = i2;
+  insert into amendments (agenda_item_id, mandate_id, no, old_text, new_text) values (i2, m2, 1, 'one', 'ONE') returning id into am;
+  insert into votes (session_id, agenda_item_id, amendment_id, title, vote_type, vote_kind, status, opened_at) values (s2, i2, am, 'x', 'open', 'motion', 'open', now()) returning id into v2;
   px := format('(select id from proposals where term_id=%L and title=''probe'')', t1);
   ax := format('(select id from amendments where agenda_item_id=%L and no=%%s)', it);
 
@@ -559,7 +572,22 @@ begin
     (459, 'topic: amendments', 'ok', b, format('select 1 where can_receive_topic(''amendments:'' || %L)', live)),
     (460, 'topic: amendments, outsider', 'rows=0', z, format('select 1 where can_receive_topic(''amendments:'' || %L)', live)),
     (461, 'summary: council', 'ok', c, format('select 1 where (term_summary(%L)->>''resolutions'')=''1'' and (term_summary(%L)->>''votes'')=''2''', t1, t1)),
-    (462, 'summary: outsider', 'ok', z, format('select 1 where term_summary(%L) is null', t1))
+    (462, 'summary: outsider', 'ok', z, format('select 1 where term_summary(%L) is null', t1)),
+    (463, 'amendment + KR: vote', 'ok', b, format('select cast_ballot(%L,%L,''for'')', v2, m2)),
+    (464, 'amendment + KR: chair ends it', 'ok', a, format('select tally_vote(%L)', v2)),
+    (465, 'amendment + KR: nothing changes before the announcement', 'ok', b, format('select 1 from agenda_items where id=%L and description=''one two''', i2)),
+    (466, 'amendment + KR: the draft still waits', 'amendments_first', a, format('insert into votes(session_id,agenda_item_id,title,status,vote_type,vote_kind) values(%L,%L,''x'',''open'',''open'',''motion'')', s2, i2)),
+    (467, 'amendment + KR: announced', 'ok', c, format('select announce_vote_results(%L)', v2)),
+    (468, 'amendment + KR: then the text changes', 'ok', b, format('select 1 from agenda_items where id=%L and description=''ONE two'' and approval_status=''approved''', i2)),
+    (469, 'amendment + tie: second one', 'ok', b, format('select propose_amendment(%L,''two'',''2'',null)', i2)),
+    (470, 'amendment + tie: chair opens', 'ok', a, format('select open_amendment_vote((select id from amendments where agenda_item_id=%L and no=2),''open'')', i2)),
+    (471, 'amendment + tie: one for', 'ok', b, format('select cast_ballot((select v.id from votes v where v.session_id=%L and v.status=''open''),%L,''for'')', s2, m2)),
+    (472, 'amendment + tie: one against', 'ok', d, format('select cast_ballot((select v.id from votes v where v.session_id=%L and v.status=''open''),%L,''against'')', s2, m3)),
+    (473, 'amendment + tie: chair ends it', 'ok', a, format('select tally_vote((select v.id from votes v where v.session_id=%L and v.status=''open''))', s2)),
+    (474, 'amendment + tie: announced', 'ok', c, format('select announce_vote_results((select v.id from votes v where v.session_id=%L and v.results_announced_at is null))', s2)),
+    (475, 'amendment + tie: still open while level', 'ok', b, format('select 1 from amendments a join votes v on v.amendment_id=a.id where a.agenda_item_id=%L and a.no=2 and a.status=''proposed'' and v.result=''tie''', i2)),
+    (476, 'amendment + tie: the chair decides', 'ok', a, format('select cast_deciding_vote((select v.id from votes v where v.session_id=%L and v.result=''tie''),''for'')', s2)),
+    (477, 'amendment + tie: then the text changes', 'ok', b, format('select 1 from agenda_items where id=%L and description=''ONE 2''', i2))
   ) q(n, step, expected, uid, q) loop
     insert into cases (n, step, expected, uid, q, aal) values (r.n, r.step, r.expected, r.uid, r.q, 'aal2');
   end loop;

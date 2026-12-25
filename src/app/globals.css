@@ -57,6 +57,7 @@
   background-image: linear-gradient(transparent calc(50% - 0.75px), currentColor calc(50% - 0.75px), currentColor calc(50% + 0.75px), transparent calc(50% + 0.75px));
   animation: diff-mark 420ms var(--ease-out) backwards;
 }
+.diff-del + .diff-add { margin-left: 0.25em; }
 .diff-add {
   background-image: linear-gradient(color-mix(in oklab, var(--color-emerald-500) 26%, transparent) 0 0);
   animation: diff-mark 420ms var(--ease-out) 260ms backwards;

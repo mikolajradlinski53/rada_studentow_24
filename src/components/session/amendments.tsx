@@ -94,7 +94,7 @@ export function ItemAmendments({ item, text, amendments, votes = [], myMandateId
                 {waiting && itsVotes.length ? 'W głosowaniu' : STATUS[a.status].label}
               </span>
             </div>
-            <div className="mt-1.5"><Diff parts={waiting ? amendmentDiff(text ?? '', a.old_text, a.new_text) : amendmentDiff('', a.old_text, a.new_text)} /></div>
+            <div className="mt-1.5"><Diff parts={amendmentDiff(waiting || a.applied ? text ?? '' : '', a.old_text, a.new_text, a.applied ? a.new_text : a.old_text)} /></div>
             {a.reason && <p className="mt-1.5 text-[13px] text-zinc-500 [overflow-wrap:anywhere]">{a.reason}</p>}
             {stale && <p className="mt-1.5 text-[13px] text-amber-300">Ten fragment projektu już się zmienił, więc nad poprawką nie da się głosować. Można ją zgłosić od nowa.</p>}
             {a.status === 'accepted' && a.applied === false && <p className="mt-1.5 text-[13px] text-amber-300">Rada przyjęła poprawkę, ale tekst zmienił się w tym czasie. Prowadzący musi go poprawić ręcznie.</p>}

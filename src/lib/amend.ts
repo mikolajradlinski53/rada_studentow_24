@@ -69,18 +69,18 @@ export function wordDiff(a: string, b: string): DiffPart[] {
   return out;
 }
 
-/** The passage with a few words around it, as it would read after the change. */
-export function amendmentDiff(text: string, oldText: string, newText: string, around = 70): DiffPart[] {
+/** The passage with a few words around it. `standing`: what is in the text now (the new passage, once adopted). */
+export function amendmentDiff(text: string, oldText: string, newText: string, standing = oldText, around = 70): DiffPart[] {
   const diff = wordDiff(oldText, newText);
-  if (occurs(text, oldText) !== 1) return diff;
-  const at = text.indexOf(oldText);
+  if (occurs(text, standing) !== 1) return diff;
+  const at = text.indexOf(standing);
   const cut = (s: string, side: 'before' | 'after') => {
     if (s.length <= around) return s;
     return side === 'before' ? `…${s.slice(-around).replace(/^\S*/, '')}` : `${s.slice(0, around).replace(/\S*$/, '')}…`;
   };
   return [
     { kind: 'same' as const, text: cut(text.slice(0, at), 'before') }, ...diff,
-    { kind: 'same' as const, text: cut(text.slice(at + oldText.length), 'after') },
+    { kind: 'same' as const, text: cut(text.slice(at + standing.length), 'after') },
   ].filter((p) => p.text);
 }
 
