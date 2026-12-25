@@ -17,7 +17,7 @@ pełnego warunku:
 ## Funkcje pomocnicze
 
 Wszystkie uwzględniają superadmina (`is_platform_admin()`) i wymagają
-`mandates.is_active`.
+`mandates.is_active` oraz kadencji, która trwa (migracja 065).
 
 | Funkcja | Zwraca prawdę, gdy osoba… | Zakres |
 |---|---|---|
@@ -27,7 +27,7 @@ Wszystkie uwzględniają superadmina (`is_platform_admin()`) i wymagają
 | `user_in_term(term_id)` | ma aktywny mandat w tej kadencji | kadencja |
 | `user_can_manage_term(term_id)` | jak wyżej, z rolą `admin` lub `chair` | kadencja |
 | `user_can_manage_org(org_id)` | `admin`/`chair` w którejś aktywnej kadencji organizacji (petycje) | organizacja |
-| `user_can_manage_session(session_id)` | `admin`/`chair` w kadencji posiedzenia albo jest jego prowadzącym (`chaired_by`) i ma w niej aktywny mandat (migracja 063) | posiedzenie |
+| `user_can_manage_session(session_id)` | `admin`/`chair` w **trwającej** kadencji organu albo prowadzący (`chaired_by`) z aktywnym mandatem w tej kadencji; zaległości po poprzedniej kadencji przejmuje nowe prezydium (migracja 065) | posiedzenie |
 | `user_can_write_protocol(session_id)` | może prowadzić posiedzenie, jest protokolantem (`secretary`) albo `protocol_by`, też z aktywnym mandatem | posiedzenie |
 | `get_user_role(term_id)` | rola w tej kadencji (do wyświetlania, nie do decyzji o dostępie) | kadencja |
 | `user_is_term_kr(term_id)` | ma aktywny mandat Komisji Rewizyjnej (`auditor`) w tej kadencji; akceptuje porządek obrad (migracja 048) | kadencja |
@@ -101,6 +101,11 @@ nie przepuści (albo odwrotnie: baza przepuści, czego UI nie pokazuje).
    posiedzeniu, jedno naraz (`votes_one_open_per_session`). Pytanie, próg i kandydaci
    się nie zmieniają. Funkcja, która zapisuje głos lub wynik, najpierw blokuje wiersz
    `votes` (`FOR NO KEY UPDATE`), inaczej głos oddany w chwili zamykania zginie z wyniku.
+
+13. **Kadencję zmienia tylko `start_term()` (migracja 065).** Jedna trwająca kadencja na organ
+   (`terms_one_active_per_organ`). Mandaty zakończonej kadencji zostają `is_active`, bo z nich
+   składa się lista w protokołach i frekwencja. Reguła, która sprawdza `mandates`
+   bezpośrednio, musi więc sprawdzić też `terms.is_active`.
 
 ## Jak sprawdzić nową regułę
 

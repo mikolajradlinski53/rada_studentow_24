@@ -59,6 +59,8 @@ export interface Term {
   ends_at: string;
   is_active: boolean;
   resolution_counter: number;
+  /** Set when the term ends; until then the organ's number counts. */
+  total_seats: number | null;
   created_at: string;
 }
 

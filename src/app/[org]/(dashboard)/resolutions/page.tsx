@@ -6,24 +6,29 @@ import { ChevronRight, ExternalLink, FileDown, FileText } from 'lucide-react';
 import { getOrgContext } from '@/lib/org';
 import type { ResolutionStatus } from '@/types/database';
 import { RESOLUTION_STATUS } from '@/lib/resolution';
+import { loadTerms } from '@/lib/terms';
+import { TermPicker } from '@/components/ui/term-picker';
 import { SearchBox } from '@/components/ui/search-box';
 
 export default async function ResolutionsPage({
   params, searchParams,
-}: { params: Promise<{ org: string }>; searchParams: Promise<{ q?: string }> }) {
+}: { params: Promise<{ org: string }>; searchParams: Promise<{ q?: string; kadencja?: string }> }) {
   const { org } = await params;
-  const q = (await searchParams).q ?? '';
+  const { q = '', kadencja } = await searchParams;
   const ctx = await getOrgContext(org);
   if (!ctx) notFound();
 
   const supabase = await createServerSupabase();
 
-  // The list is this term's; searching looks through every term (migration 060).
+  const terms = await loadTerms(supabase, ctx.organId);
+  const term = terms.find((t) => t.id === kadencja) ?? { id: ctx.termId, label: '', is_active: true };
+
+  // The list is one term's; searching looks through every term (migration 060).
   type Row = { id: string; signature: string; title: string; status: string; term_id: string };
   const { data } = q.trim()
     ? await supabase.rpc('find_resolutions', { p_slug: org, p_query: q })
     : await supabase.from('resolutions').select('id, signature, title, status, term_id')
-      .eq('term_id', ctx.termId).order('number', { ascending: false });
+      .eq('term_id', term.id).order('number', { ascending: false });
   const resolutions = data as Row[] | null;
 
   return (
@@ -32,7 +37,7 @@ export default async function ResolutionsPage({
         <div className="min-w-0">
           <h1 className="text-[22px] font-semibold tracking-tight text-zinc-50">Uchwały</h1>
           <p className="mt-1 text-sm text-zinc-500">
-            {q ? `Wyniki dla „${q}”: ${resolutions?.length ?? 0}` : resolutions?.length ? `${resolutions.length} w tej kadencji` : 'Rejestr uchwał organu'}
+            {q ? `Wyniki dla „${q}”: ${resolutions?.length ?? 0}` : resolutions?.length ? `${resolutions.length} w ${term.is_active ? 'tej kadencji' : `kadencji ${term.label}`}` : 'Rejestr uchwał organu'}
           </p>
         </div>
         <Link href={`/${org}/rejestr`} target="_blank"
@@ -43,6 +48,7 @@ export default async function ResolutionsPage({
       </div>
 
       <div className="mb-4"><SearchBox action={`/${org}/resolutions`} q={q} placeholder="Czy już to uchwalaliśmy? Szukaj we wszystkich kadencjach" /></div>
+      {!q && <TermPicker path={`/${org}/resolutions`} terms={terms} current={term.id} />}
 
       {!resolutions?.length ? (
         <div className="rounded-2xl border border-dashed border-zinc-800 px-6 py-12 text-center">
@@ -67,7 +73,7 @@ export default async function ResolutionsPage({
                     <span className={clsx('mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium', status.tone)}>
                       {status.label}
                     </span>
-                    {res.term_id !== ctx.termId && <span className="ml-1.5 text-[11px] text-zinc-500">poprzednia kadencja</span>}
+                    {q && res.term_id !== ctx.termId && <span className="ml-1.5 text-[11px] text-zinc-500">kadencja {terms.find((t) => t.id === res.term_id)?.label ?? 'poprzednia'}</span>}
                   </div>
                   <ChevronRight className="h-4 w-4 shrink-0 text-zinc-600" aria-hidden />
                 </Link>

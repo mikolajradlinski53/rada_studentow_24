@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { clsx } from 'clsx';
+import { ChevronRight } from 'lucide-react';
 import { getOrgContext } from '@/lib/org';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { AdminClient, type Member, type Pending } from './admin-client';
@@ -9,6 +10,7 @@ import { OrganSection } from './organ-section';
 import { PortalSection } from './portal-section';
 import { TemplateSection } from './template-section';
 import { plLong } from '@/lib/dates';
+import { plDate } from '@/lib/tasks';
 
 const TABS = [
   { key: 'dostep', label: 'Dostęp' },
@@ -27,6 +29,7 @@ export default async function AdminPage({
   if (!ctx || ctx.role !== 'admin') notFound();
 
   const supabase = await createServerSupabase();
+  const { data: ending } = await supabase.from('terms').select('label, ends_at').eq('id', ctx.termId).lte('ends_at', plDate(30)).maybeSingle();
 
   return (
     <div>
@@ -40,6 +43,14 @@ export default async function AdminPage({
           </Link>
         ))}
       </div>
+
+      {ending && (
+        <Link href={`/${org}/admin/kadencja`}
+          className="press mb-6 flex items-center justify-between gap-3 rounded-2xl border border-amber-800/60 bg-amber-950/20 px-4 py-3.5 text-[14px] text-amber-200">
+          <span>Kadencja {ending.label} {ending.ends_at < plDate() ? 'skończyła się' : 'kończy się'} {ending.ends_at.split('-').reverse().join('.')}. Zacznij nową, gdy rada będzie wybrana.</span>
+          <ChevronRight className="h-4 w-4 shrink-0" />
+        </Link>
+      )}
 
       {tab === 'dostep' ? <AccessTab org={org} ctx={ctx} supabase={supabase} /> : <OrgTab org={org} ctx={ctx} supabase={supabase} />}
     </div>

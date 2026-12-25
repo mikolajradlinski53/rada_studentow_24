@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import { updateOrganTerm, type OrganTermFields } from './actions';
 
 /** Organ + active term settings; the term label goes into every resolution signature. */
@@ -75,6 +76,10 @@ export function OrganSection({ slug, initial, signaturePattern }: { slug: string
           className="press flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 text-[15px] font-semibold text-white hover:bg-indigo-500 disabled:opacity-50">
           {saved ? <><Check className="h-4 w-4" /> Zapisano</> : isPending ? 'Zapisywanie…' : 'Zapisz organ i kadencję'}
         </button>
+        <Link href={`/${slug}/admin/kadencja`}
+          className="press flex h-12 items-center justify-between rounded-xl border border-zinc-700 px-4 text-[15px] font-medium text-zinc-200 hover:border-zinc-500">
+          Zacznij nową kadencję <ChevronRight className="h-4 w-4 text-zinc-500" />
+        </Link>
       </div>
     </section>
   );

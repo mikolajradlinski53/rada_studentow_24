@@ -27,10 +27,10 @@ export default async function ResolutionPage({ params }: { params: Promise<{ org
     (!!session?.chaired_by && session.chaired_by === user?.id);
 
   // Tasks are written by the term's admin / chair, not by a sitting's stand-in chair (migration 055).
-  const canManage = r.term_id === ctx.termId && (ctx.role === 'admin' || ctx.role === 'chair');
+  const canManage = (ctx.role === 'admin' || ctx.role === 'chair');
   const [tasks, people] = await Promise.all([
-    loadTasks(supabase, r.term_id, { resolutionId: r.id }),
-    canManage ? loadPeople(supabase, r.term_id) : [],
+    loadTasks(supabase, ctx.termId, { resolutionId: r.id }),
+    canManage ? loadPeople(supabase, ctx.termId) : [],
   ]);
 
   return (
@@ -50,11 +50,11 @@ export default async function ResolutionPage({ params }: { params: Promise<{ org
         title_en: r.title_en ?? '', body_en: r.body_en ?? '', legal_basis_en: r.legal_basis_en ?? '',
       }}
     />
-    {(canManage || tasks.length > 0) && (
+    {((canManage && r.term_id === ctx.termId) || tasks.length > 0) && (
       <section className="mt-8">
         <div className="mb-2.5 flex items-center justify-between gap-3">
           <h2 className="text-[13px] font-medium uppercase tracking-wide text-zinc-500">Sprawy z tej uchwały</h2>
-          {canManage && <NewTaskButton termId={r.term_id} people={people} resolutionId={r.id} />}
+          {canManage && r.term_id === ctx.termId && <NewTaskButton termId={r.term_id} people={people} resolutionId={r.id} />}
         </div>
         {tasks.length > 0 && (
           <TaskList org={org} tasks={tasks} people={people} canManage={canManage} myMandateId={ctx.mandateId} today={plDate()} showResolution={false} />

@@ -295,6 +295,39 @@ export async function cancelInvitation(slug: string, invitationId: string): Prom
   return { ok: true };
 }
 
+const TERM_ERRORS: Record<string, string> = {
+  term_not_active: 'Kadencja została już zmieniona. Odśwież stronę.',
+  label_required: 'Podaj oznaczenie kadencji.',
+  label_taken: 'Taka kadencja już była. Sygnatury uchwał by się powtórzyły, wpisz inne oznaczenie.',
+  bad_dates: 'Sprawdź daty: nowa kadencja musi zacząć się później niż obecna i skończyć po swoim początku.',
+  bad_seats: 'Liczba miejsc: 1-500.',
+  sitting_under_way: 'Trwa posiedzenie albo głosowanie obiegowe. Najpierw je zakończ.',
+  bad_mandate: 'Lista osób się zmieniła. Odśwież stronę.',
+  keep_yourself: 'Ty też musisz przejść do nowej kadencji, inaczej nikt nie doda nowych osób.',
+  not_authorized: 'Brak uprawnień',
+};
+
+/** Ends the running term and opens the next one; all of it happens in start_term() (migration 065). */
+export async function startTerm(
+  slug: string,
+  f: { termId: string; label: string; starts: string; ends: string; seats: number; mandateIds: string[] }
+): Promise<ActionResult> {
+  const ctx = await getOrgContext(slug);
+  if (!ctx || ctx.role !== 'admin') return { error: 'Brak uprawnień' };
+  if (f.termId !== ctx.termId) return { error: TERM_ERRORS.term_not_active };
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('start_term', {
+    p_term_id: f.termId, p_label: f.label, p_starts: f.starts, p_ends: f.ends, p_seats: f.seats, p_mandate_ids: f.mandateIds,
+  });
+  if (error) {
+    const known = Object.keys(TERM_ERRORS).find((k) => error.message.includes(k));
+    if (!known) console.error('start_term:', error);
+    return { error: known ? TERM_ERRORS[known] : 'Nie udało się zmienić kadencji. Nic się nie zmieniło, spróbuj ponownie.' };
+  }
+  revalidatePath(`/${slug}`, 'layout');
+  return { ok: true };
+}
+
 export interface OrganTermFields {
   organName: string;
   organShort: string;

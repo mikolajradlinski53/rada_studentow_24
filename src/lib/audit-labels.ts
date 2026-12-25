@@ -21,6 +21,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'member.password_issued': 'Wydano hasło tymczasowe',
   'member.mfa_reset': 'Zresetowano logowanie dwuetapowe',
   'member.mfa_backup_used': 'Zalogowano się kodem zapasowym',
+  'term.started': 'Rozpoczęto nową kadencję',
   'org.organ_updated': 'Zmieniono dane organu',
   'org.created': 'Założono organizację',
   'petition.published': 'Opublikowano petycję',
@@ -47,6 +48,7 @@ export function auditHint(meta: Record<string, unknown> | null | undefined): str
   if (typeof m.from === 'string' && typeof m.to === 'string') parts.push(`${RES_STATUS[m.from] ?? m.from} → ${RES_STATUS[m.to] ?? m.to}`);
   if (typeof m.vote_type === 'string') parts.push(m.vote_type === 'secret' ? 'tajne' : 'jawne');
   if (typeof m.item === 'string') parts.push(m.item);
+  if (typeof m.before === 'string' && typeof m.term === 'string') parts.push(`${m.before} → ${m.term}`);
   if (typeof m.portal === 'string') parts.push(`publiczna strona: ${m.portal}`);
   if (typeof m.email === 'string') parts.push(m.email);
   if (typeof m.note === 'string') parts.push(m.note);

@@ -15,7 +15,8 @@ export type Person = { mandateId: string; name: string };
 /** "2026-10-14" in Poland, `days` from now. */
 export const plDate = (days = 0) => format(new Date(Date.now() + days * 86_400_000), 'yyyy-MM-dd', { in: PL_TZ });
 
-/** Tasks of the term (RLS), nearest deadline first, ones without a date last. */
+/** Tasks of the term (RLS), nearest deadline first, ones without a date last. An unfinished task moves on
+ *  with the term (migration 065), so ask for the running one, also about an old resolution. */
 export async function loadTasks(supabase: SupabaseClient, termId: string, only: { resolutionId?: string; openOnly?: boolean } = {}): Promise<Task[]> {
   let q = supabase.from('tasks')
     .select('id, title, due_on, status, status_note, done_at, assignee_mandate_id, assignee:mandates(profile:profiles(full_name)), resolution:resolutions(id, signature)')

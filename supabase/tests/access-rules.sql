@@ -400,6 +400,85 @@ begin
 end $$;
 reset role;
 
+-- A change of term, in a made-up council (migration 065). 1 admin, 2 chair, 3 councillor, 5 KR.
+do $$
+declare
+  a uuid; b uuid; c uuid; d uuid; org uuid; org_an uuid; t1 uuid; ma uuid; mb uuid; mc uuid; md uuid; other uuid;
+  done uuid; nxt uuid; live uuid; res uuid; k1 uuid; k2 uuid; newt text; r record;
+begin
+  select uid into a from cases where n = 1; select uid into b from cases where n = 2;
+  select uid into c from cases where n = 3; select uid into d from cases where n = 6;
+  select id into other from mandates where profile_id = c and is_active limit 1;
+  insert into organizations (name, slug) values ('probe', 'probe-term') returning id into org;
+  insert into organs (org_id, name, short_name, total_seats) values (org, 'probe', 'P', 5) returning id into org_an;
+  insert into terms (organ_id, label, starts_at, ends_at, is_active) values (org_an, 'T1', '2025-10-01', '2026-09-30', true) returning id into t1;
+  insert into mandates (term_id, profile_id, role) values (t1, a, 'admin') returning id into ma;
+  insert into mandates (term_id, profile_id, role) values (t1, b, 'chair') returning id into mb;
+  insert into mandates (term_id, profile_id, role) values (t1, c, 'member') returning id into mc;
+  insert into mandates (term_id, profile_id, role) values (t1, d, 'auditor') returning id into md;
+  insert into sessions (organ_id, term_id, title, scheduled_at, status, chaired_by) values (org_an, t1, 'done', now(), 'protocol_pending', b) returning id into done;
+  insert into sessions (organ_id, term_id, title, scheduled_at, status, chaired_by, protocol_by) values (org_an, t1, 'next', now() + interval '9 days', 'scheduled', b, c) returning id into nxt;
+  insert into sessions (organ_id, term_id, title, scheduled_at, status) values (org_an, t1, 'live', now(), 'in_progress') returning id into live;
+  insert into protocols (session_id, body, status) values (done, 'probe', 'draft');
+  insert into session_rsvps (session_id, mandate_id, status) values (nxt, mc, 'yes');
+  insert into resolutions (session_id, term_id, number, signature, title, status) values (done, t1, 1, 'probe 1/T1/P', 'probe', 'adopted') returning id into res;
+  insert into tasks (term_id, title, resolution_id, assignee_mandate_id) values (t1, 'stays with 3', res, mc) returning id into k1;
+  insert into tasks (term_id, title, assignee_mandate_id) values (t1, 'loses 2', mb) returning id into k2;
+  insert into polls (term_id, title) values (t1, 'probe');
+  newt := format('(select id from terms where organ_id=%L and is_active)', org_an);
+
+  for r in select * from (values
+    (301, 'new term: chair may not', 'not_authorized', b, format('select start_term(%L,''T2'',''2026-10-01'',''2027-09-30'',9,array[%L]::uuid[])', t1, mb)),
+    (302, 'new term: councillor may not', 'not_authorized', c, format('select start_term(%L,''T2'',''2026-10-01'',''2027-09-30'',9,array[%L]::uuid[])', t1, mc)),
+    (303, 'new term: a sitting is under way', 'sitting_under_way', a, format('select start_term(%L,''T2'',''2026-10-01'',''2027-09-30'',9,array[%L]::uuid[])', t1, ma)),
+    (304, 'new term: ... closed', 'ok', a, format('update sessions set status=''closed'' where id=%L', live)),
+    (305, 'new term: the same label', 'label_taken', a, format('select start_term(%L,'' t1 '',''2026-10-01'',''2027-09-30'',9,array[%L]::uuid[])', t1, ma)),
+    (306, 'new term: dates', 'bad_dates', a, format('select start_term(%L,''T2'',''2025-10-01'',''2027-09-30'',9,array[%L]::uuid[])', t1, ma)),
+    (307, 'new term: admin leaves nobody', 'keep_yourself', a, format('select start_term(%L,''T2'',''2026-10-01'',''2027-09-30'',9,array[%L]::uuid[])', t1, mc)),
+    (308, 'new term: a mandate from elsewhere', 'bad_mandate', a, format('select start_term(%L,''T2'',''2026-10-01'',''2027-09-30'',9,array[%L,%L]::uuid[])', t1, ma, other)),
+    (309, 'new term: before it the chair manages', 'ok', b, format('select 1 where user_can_manage_session(%L) and user_can_manage_term(%L)', done, t1)),
+    (310, 'new term: admin', 'ok', a, format('select start_term(%L,''T2'',''2026-10-01'',''2027-09-30'',9,array[%L,%L]::uuid[])', t1, ma, mc)),
+    (311, 'new term: a second tap', 'term_not_active', a, format('select start_term(%L,''T3'',''2027-10-01'',''2028-09-30'',9,array[%L]::uuid[])', t1, ma)),
+    (312, 'after: former chair sees no sittings', 'rows=0', b, format('select 1 from sessions where organ_id=%L', org_an)),
+    (313, 'after: former chair, protocol', 'rows=0', b, format('update protocols set body=''x'' where session_id=%L', done)),
+    (314, 'after: former chair has no rights left', 'ok', b, format('select 1 where not (user_can_manage_session(%1$L) or user_can_write_protocol(%1$L) or user_can_manage_term(%2$L) or user_in_term(%2$L))', done, t1)),
+    (315, 'after: former KR has no rights left', 'ok', d, format('select 1 where not (user_is_term_kr(%L) or user_is_session_auditor(%L))', t1, done)),
+    (316, 'after: former KR, log', 'rows=0', d, format('select 1 from audit_log where org_id=%L', org)),
+    (317, 'after: admin finishes the old protocol', 'ok', a, format('update protocols set body=''y'' where session_id=%L', done)),
+    (318, 'after: councillor reads the old sitting', 'ok', c, format('select 1 from sessions where id=%L', done)),
+    (319, 'after: ... but not its draft protocol', 'rows=0', c, format('select 1 from protocols where session_id=%L', done)),
+    (320, 'after: the coming sitting moved', 'ok', c, format('select 1 from sessions where id=%L and term_id=%s and chaired_by is null and protocol_by=%L', nxt, newt, c)),
+    (321, 'after: ... without the old answers', 'rows=0', a, format('select * from session_rsvp_list(%L)', nxt)),
+    (322, 'after: task with the same person', 'ok', c, format('select 1 from tasks k join mandates m on m.id=k.assignee_mandate_id where k.id=%L and k.term_id=%s and m.term_id=k.term_id and m.profile_id=%L and k.resolution_id=%L', k1, newt, c, res)),
+    (323, 'after: its person reports', 'ok', c, format('select set_task_status(%L,''done'',''probe'')', k1)),
+    (324, 'after: task without a person', 'ok', a, format('select 1 from tasks where id=%L and term_id=%s and assignee_mandate_id is null', k2, newt)),
+    (325, 'after: a task can''t go back', 'task_other_term', a, format('update tasks set term_id=%L where id=%L', t1, k2)),
+    (326, 'after: quorum of the old sitting', 'ok', a, format('select 1 where calculate_quorum(%L)->>''total_seats''=''5'' and calculate_quorum(%L)->>''total_seats''=''9''', done, nxt)),
+    (327, 'after: the log', 'ok', a, format('select 1 from audit_log where org_id=%L and action=''term.started'' and metadata->>''people''=''2'' and metadata->>''sittings''=''1'' and metadata->>''tasks''=''2''', org)),
+    (328, 'after: the old term is closed', 'ok', a, format('select 1 from terms where id=%L and not is_active and ends_at=''2026-09-30'' and total_seats=5', t1)),
+    (329, 'after: no direct write to terms', 'rows=0', a, format('update terms set is_active=true where id=%L', t1))
+  ) q(n, step, expected, uid, q) loop
+    insert into cases (n, step, expected, uid, q, aal) values (r.n, r.step, r.expected, r.uid, r.q, 'aal2');
+  end loop;
+end $$;
+
+set local role authenticated;
+do $$
+declare c record; g text; k int;
+begin
+  for c in select * from cases where n >= 301 order by n loop
+    perform set_config('request.jwt.claims', json_build_object('sub', c.uid, 'role', 'authenticated', 'aal', c.aal)::text, true);
+    begin
+      execute c.q;
+      get diagnostics k = row_count;
+      g := case when k = 1 then 'ok' else 'rows=' || k end;
+    exception when others then g := sqlerrm;
+    end;
+    insert into probe_out values (c.n, c.step, c.expected, g, position(c.expected in g) > 0);
+  end loop;
+end $$;
+reset role;
+
 insert into probe_out
 select 50, 'audit: exactly the two honest entries, no choice', 'ballot.cast {"vote_type": "open"}, vote.closed {}', g,
        g = 'ballot.cast {"vote_type": "open"}, vote.closed {}'

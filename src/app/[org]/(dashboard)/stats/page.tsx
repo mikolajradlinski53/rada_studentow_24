@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation';
 import { clsx } from 'clsx';
 import { BarChart3, ChevronLeft } from 'lucide-react';
 import { getOrgContext } from '@/lib/org';
+import { loadTerms } from '@/lib/terms';
+import { TermPicker } from '@/components/ui/term-picker';
 import { isVotingRole } from '@/lib/roles';
 import { createServerSupabase } from '@/lib/supabase/server';
 
@@ -18,13 +20,18 @@ function pct(a: number, b: number) {
   return b > 0 ? Math.round((a / b) * 100) : null;
 }
 
-export default async function StatsPage({ params }: { params: Promise<{ org: string }> }) {
+export default async function StatsPage({
+  params, searchParams,
+}: { params: Promise<{ org: string }>; searchParams: Promise<{ kadencja?: string }> }) {
   const { org } = await params;
   const ctx = await getOrgContext(org);
   if (!ctx) notFound();
 
   const supabase = await createServerSupabase();
-  const { data } = await supabase.rpc('term_member_stats', { p_term_id: ctx.termId });
+  const terms = await loadTerms(supabase, ctx.organId);
+  const wanted = (await searchParams).kadencja;
+  const term = terms.find((t) => t.id === wanted) ?? { id: ctx.termId, label: '', is_active: true };
+  const { data } = await supabase.rpc('term_member_stats', { p_term_id: term.id });
   const all = ((data as Row[] | null) ?? []).sort((a, b) => a.full_name.localeCompare(b.full_name, 'pl'));
   const rows = all.filter((r) => isVotingRole(r.role));
 
@@ -41,7 +48,8 @@ export default async function StatsPage({ params }: { params: Promise<{ org: str
         <ChevronLeft className="h-5 w-5" /> Posiedzenia
       </Link>
       <h1 className="text-[22px] font-semibold tracking-tight text-zinc-50">Frekwencja</h1>
-      <p className="mt-1 text-sm text-zinc-500">{ctx.organShortName} w bieżącej kadencji</p>
+      <p className="mt-1 text-sm text-zinc-500">{ctx.organShortName} w {term.is_active ? 'bieżącej kadencji' : `kadencji ${term.label}`}</p>
+      <div className="mt-4 empty:hidden"><TermPicker path={`/${org}/stats`} terms={terms} current={term.id} /></div>
 
       <div className="mt-6 grid grid-cols-3 gap-2.5">
         <Stat label="Posiedzenia" value={sittings} />

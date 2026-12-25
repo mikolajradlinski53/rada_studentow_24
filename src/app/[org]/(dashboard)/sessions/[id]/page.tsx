@@ -43,7 +43,7 @@ export default async function SessionDetailPage({
     .select(`
       *,
       organ:organs(name, short_name, total_seats, quorum_type, quorum_value),
-      term:terms(label),
+      term:terms(label, total_seats),
       chair_profile:profiles!sessions_chaired_by_fkey(full_name)
     `)
     .eq('id', id)
@@ -88,7 +88,9 @@ export default async function SessionDetailPage({
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   const organQ = (session as { organ?: { total_seats?: number; quorum_type?: string; quorum_value?: number | null } }).organ;
   const trial = !!session.trial_seats;
-  const seats = session.trial_seats ?? organQ?.total_seats ?? voters.length;
+  // An ended term keeps the seats it had (migration 065).
+  const termSeats = (session as { term?: { total_seats?: number | null } }).term?.total_seats;
+  const seats = session.trial_seats ?? termSeats ?? organQ?.total_seats ?? voters.length;
   const required = trial ? Math.floor(seats / 2) + 1 : organQ?.quorum_type === 'two_thirds' ? Math.ceil((seats * 2) / 3)
     : organQ?.quorum_type === 'custom' && organQ.quorum_value ? Number(organQ.quorum_value)
     : Math.floor(seats / 2) + 1;
