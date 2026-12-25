@@ -20,9 +20,11 @@ test('pierwsze kroki, najbliższe posiedzenie i sala obrad', async ({ browser, b
   };
   const past = (title: string, day: string) => ({ organ_id: council.organId, term_id: council.termId, title, status: 'archived',
     scheduled_at: `${day}T17:00:00Z`, opened_at: `${day}T17:00:00Z`, closed_at: `${day}T19:00:00Z` });
-  const [october, november] = await add('sessions', [past('Październikowe', '2026-10-14'), past('Listopadowe', '2026-11-18')]);
+  const [october, november] = await add('sessions', [past('Październikowe', '2026-10-14'), { ...past('Listopadowe', '2026-11-18'), status: 'scheduled' }]);
   await add('agenda_items', [['Otwarcie', 'procedural'], ['Sprawozdanie zarządu', 'information']]
     .map(([title, item_type], i) => ({ session_id: november.id, position: i + 1, title, item_type, status: 'completed' })));
+  // The agenda is locked once a sitting is over, so it closes after its items are in.
+  expect((await db.from('sessions').update({ status: 'archived' }).eq('id', november.id)).error).toBeNull();
   const { error: seedError } = await db.from('attendance').insert({ session_id: october.id, mandate_id: ala.mandateId, status: 'present' });
   expect(seedError).toBeNull();
   await db.auth.admin.updateUserById(ala.id, { user_metadata: { full_name: ala.name, must_change_password: true } });
