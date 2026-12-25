@@ -1,5 +1,6 @@
 'use client';
 
+import { EmptyIcon } from '@/components/ui/empty-icon';
 import { useState } from 'react';
 import { clsx } from 'clsx';
 import { ArrowDown, ArrowUp, Check, Clock, ListPlus, Pencil, Plus, Trash2, X } from 'lucide-react';
@@ -188,7 +189,7 @@ export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMateri
   if (!items.length && !canEdit) {
     return (
       <div className="rounded-2xl border border-dashed border-zinc-800 px-6 py-10 text-center">
-        <ListPlus className="mx-auto h-7 w-7 text-zinc-600" />
+        <EmptyIcon icon={ListPlus} />
         <p className="mt-3 text-[15px] text-zinc-300">Porządek obrad nie jest jeszcze ustalony</p>
         <p className="mt-1 text-[13px] text-zinc-500">Pojawi się tutaj, gdy prowadzący go przygotuje.</p>
       </div>

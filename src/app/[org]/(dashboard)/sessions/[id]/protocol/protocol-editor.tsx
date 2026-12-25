@@ -1,5 +1,6 @@
 'use client';
 
+import { EmptyIcon } from '@/components/ui/empty-icon';
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -200,7 +201,7 @@ export function ProtocolEditor({
 
         {!hasProtocol ? (
           <div className="rounded-2xl border border-dashed border-zinc-800 px-6 py-12 text-center">
-            <ScrollText className="mx-auto h-8 w-8 text-zinc-600" />
+            <EmptyIcon icon={ScrollText} />
             <p className="mt-3 text-[15px] text-zinc-300">Protokołu jeszcze nie ma</p>
             <p className="mx-auto mt-1 max-w-md text-[13px] text-zinc-500">
               {canEdit

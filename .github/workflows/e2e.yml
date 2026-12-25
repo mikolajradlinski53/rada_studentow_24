@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenariusz: [posiedzenie, awaria, tryb-probny, sprawy, word, wybory, kod-zapasowy, obiegowe, protokol, portal, szukaj, petycje, zmiana-terminu, nowa-kadencja, projekty, teczka]
+        scenariusz: [posiedzenie, awaria, tryb-probny, sprawy, word, wybory, kod-zapasowy, obiegowe, protokol, portal, szukaj, petycje, zmiana-terminu, nowa-kadencja, projekty, teczka, sala]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -46,7 +46,7 @@ jobs:
             echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
           } >> "$GITHUB_ENV"
       - name: Klucze powiadomień i crona (jednorazowe)
-        if: matrix.scenariusz == 'sprawy' || matrix.scenariusz == 'zmiana-terminu'
+        if: matrix.scenariusz == 'sprawy' || matrix.scenariusz == 'zmiana-terminu' || matrix.scenariusz == 'sala'
         run: |
           node -e '
             const k = require("web-push").generateVAPIDKeys();

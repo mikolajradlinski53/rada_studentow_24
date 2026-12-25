@@ -51,6 +51,7 @@ test('posiedzenie od zaproszenia do zamknięcia', async ({ browser, baseURL }) =
     await chair.goto(`/${SLUG}/sessions/new`);
     await chair.getByLabel('Nazwa').fill('Posiedzenie próbne');
     await chair.getByLabel('Data').fill(new Date(Date.now() + 86_400_000).toISOString().slice(0, 10));
+    await chair.getByRole('radio', { name: 'Pusty' }).click();
     await chair.getByRole('button', { name: 'Utwórz posiedzenie' }).click();
     await chair.waitForURL(/\/sessions\/[0-9a-f-]{36}$/);
     sitting = chair.url().split('/').pop()!;
@@ -168,6 +169,7 @@ test('posiedzenie od zaproszenia do zamknięcia', async ({ browser, baseURL }) =
 
     await expect(projector.getByText('Przyjęto', { exact: true })).toBeVisible();
     await expect(projector.getByRole('listitem').filter({ hasText: names[2] })).toBeVisible();
+    await expect(projector.getByRole('img', { name: 'Głosy na sali' })).toBeVisible();
     await expect(ala.getByText('Kto jak głosował').first()).toBeVisible();
     await shot(projector, '07-rzutnik-wynik-jawny');
   });
@@ -184,6 +186,7 @@ test('posiedzenie od zaproszenia do zamknięcia', async ({ browser, baseURL }) =
     await expect(projector.getByText('Przyjęto', { exact: true })).toBeVisible();
     await expect(projector.getByText('Remis rozstrzygnął głos przewodniczącego: za')).toBeVisible();
     for (const n of names) await expect(projector.getByText(n)).toHaveCount(0); // nobody's vote is shown
+    await expect(projector.getByRole('img', { name: 'Głosy na sali' })).toHaveCount(0);
     await shot(projector, '08-rzutnik-wynik-tajny');
   });
 

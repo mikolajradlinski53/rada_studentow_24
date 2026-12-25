@@ -14,6 +14,7 @@ import { MotionVoteCard } from '@/components/session/motion-vote';
 import { AgendaMaterials } from '@/components/session/agenda-materials';
 import { PendingVoters } from '@/components/session/pending-voters';
 import { ItemAmendments } from '@/components/session/amendments';
+import { AttendanceHall, missingToQuorum } from '@/components/session/hall';
 import { useAmendments, type Amendment } from '@/lib/use-amendments';
 import { AgendaComments } from '@/components/session/agenda-comments';
 import { NotificationNudge } from '@/components/pwa/notification-toggle';
@@ -319,13 +320,22 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
             {presentCount} / {quorum?.total_seats ?? '?'} · min. {quorum?.required ?? '?'}
           </span>
         </div>
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+        {/* The hall; just a bar while a vote is open, so the ballot stays high on the screen. */}
+        {!activeVote && (
+          <div className="mt-3">
+            <AttendanceHall roster={roster} attendance={attendance} total={quorum?.total_seats ?? 0} letters className="mx-auto max-w-80" />
+            {live && missingToQuorum(presentCount, quorum?.required) && (
+              <p className="mt-3 text-center text-[14px] font-medium text-amber-300">{missingToQuorum(presentCount, quorum?.required)}</p>
+            )}
+          </div>
+        )}
+        {activeVote && <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
           <div
             className={clsx('h-full rounded-full transition-all duration-500',
               quorum?.has_quorum ? 'bg-emerald-500' : 'bg-red-500')}
             style={{ width: `${Math.min(100, Math.round((presentCount / (quorum?.total_seats || 1)) * 100))}%` }}
           />
-        </div>
+        </div>}
 
         {/* Only councillors check in; chair, protokolant, KR, admin aren't on the list. */}
         {live && canVote && !isCheckedIn && session.attendance_mode === 'self' && (

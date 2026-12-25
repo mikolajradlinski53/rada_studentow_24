@@ -9,6 +9,9 @@ import { useLiveSession, castCount, fetchElectionResults, outcomeOf } from '@/li
 import { choiceLabels, resultLabel } from '@/components/session/tally';
 import { NamedBreakdown, PendingAnnouncement } from '@/components/session/vote-result';
 import { useCountdown } from '@/components/session/break-banner';
+import { AttendanceHall, VoteHall, missingToQuorum } from '@/components/session/hall';
+import { AdoptedGlow } from '@/components/session/adopted-glow';
+import { Welcome } from './welcome';
 import { SpeakerTimer } from '@/components/session/speaker-timer';
 import type { Vote, ElectionResult } from '@/types/database';
 
@@ -45,8 +48,8 @@ function useIdle(ms: number) {
   return idle;
 }
 
-export function ProjectorView({ sessionId }: { sessionId: string }) {
-  const { loading, offline, session, agendaItems: allItems, attendance, activeVote, closedVotes, openVoterIds, quorum, presentCount, candidates, floorRequests } =
+export function ProjectorView({ org, sessionId }: { org: string; sessionId: string }) {
+  const { loading, offline, session, agendaItems: allItems, attendance, activeVote, closedVotes, openVoterIds, quorum, presentCount, roster, candidates, floorRequests } =
     useLiveSession(sessionId);
   const supabase = createClient();
   // The chair's projector session can read items the KR hasn't approved yet (migration 048).
@@ -128,6 +131,7 @@ export function ProjectorView({ sessionId }: { sessionId: string }) {
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-4">
+          {!upcoming && (<>
           <span className={clsx('inline-flex items-center gap-2 rounded-full px-5 py-2 text-lg font-semibold ring-1',
             quorum?.has_quorum ? 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/40' : 'bg-red-500/15 text-red-300 ring-red-500/40')}>
             {quorum?.has_quorum ? <Check className="h-5 w-5" strokeWidth={3} /> : <X className="h-5 w-5" strokeWidth={3} />}
@@ -136,6 +140,7 @@ export function ProjectorView({ sessionId }: { sessionId: string }) {
           <span className="text-3xl font-semibold tabular-nums">
             {presentCount}<span className="text-zinc-600"> / {quorum?.total_seats ?? '?'}</span>
           </span>
+          </>)}
           {now && (
             <span className="border-l border-zinc-800 pl-4 font-mono text-3xl tabular-nums text-zinc-400">
               {now.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}
@@ -144,9 +149,13 @@ export function ProjectorView({ sessionId }: { sessionId: string }) {
         </div>
       </header>
 
+      {resultIsCurrent && lastResult?.results_announced_at && <AdoptedGlow key={`glow-${lastResult.id}`} vote={lastResult} />}
+
       {/* Main stage */}
       <main className="relative flex flex-1 items-center justify-center py-10">
-        {breakRemaining ? (
+        {upcoming ? (
+          <Welcome session={session} items={agendaItems} link={`${window.location.origin}/${org}/sessions/${sessionId}`} />
+        ) : breakRemaining ? (
           <div className="text-center">
             <Coffee className="mx-auto h-14 w-14 text-amber-400" />
             <div className="mt-4 text-3xl font-medium uppercase tracking-[0.2em] text-amber-400">Przerwa w obradach</div>
@@ -239,19 +248,25 @@ export function ProjectorView({ sessionId }: { sessionId: string }) {
             {shownElection.length > 0 && <p className="mt-8 text-2xl text-zinc-300">{electionNote(outcomeOf(lastResult, shownElection), lastResult.election_rule)}</p>}
           </div>
         ) : lastResult ? (
-          <div className="text-center">
+          <div className="w-full max-w-[1500px] text-center">
             <Kicker tone="text-zinc-500">Ostatnie głosowanie</Kicker>
             <div className="mx-auto mt-3 max-w-4xl text-4xl font-semibold leading-tight tracking-tight text-zinc-200">
               {lastResult.title.replace(/^(Głosowanie|Opinia|Wniosek formalny):\s*/i, '')}
             </div>
-            <div className={clsx('mt-10 inline-block rounded-[2rem] px-16 py-8 text-7xl font-bold tracking-tight ring-2',
-              RESULT_STAGE[lastResult.result ?? 'rejected'])}>
-              {resultLabel(lastResult)}
-            </div>
-            <div className="mt-10 flex items-end justify-center gap-14">
-              <Score label="Za" value={lastResult.votes_for} tone="text-emerald-300" />
-              <Score label="Przeciw" value={lastResult.votes_against} tone="text-red-300" />
-              <Score label="Wstrzymało się" value={lastResult.votes_abstain} tone="text-zinc-300" />
+            {/* A secret vote has no hall: there is nobody to point at. */}
+            <div className={clsx('mt-10', lastResult.vote_type === 'open' && 'grid grid-cols-2 items-center gap-16')}>
+              {lastResult.vote_type === 'open' && <VoteHall voteId={lastResult.id} roster={roster} total={quorum?.total_seats ?? 0} className="mx-auto max-h-[21rem]" />}
+              <div>
+                <div key={lastResult.id} className={clsx('pop inline-block rounded-[2rem] px-16 py-8 text-7xl font-bold tracking-tight ring-2',
+                  RESULT_STAGE[lastResult.result ?? 'rejected'])}>
+                  {resultLabel(lastResult)}
+                </div>
+                <div className="mt-10 flex items-end justify-center gap-14">
+                  <Score label="Za" value={lastResult.votes_for} tone="text-emerald-300" />
+                  <Score label="Przeciw" value={lastResult.votes_against} tone="text-red-300" />
+                  <Score label="Wstrzymało się" value={lastResult.votes_abstain} tone="text-zinc-300" />
+                </div>
+              </div>
             </div>
             {/* Otherwise "Przyjęto" over 2:2 looks like a mistake. */}
             {lastResult.deciding_vote && (
@@ -266,15 +281,15 @@ export function ProjectorView({ sessionId }: { sessionId: string }) {
             )}
           </div>
         ) : (
-          <div className="text-center">
-            <div className="text-4xl font-medium text-zinc-500">Za chwilę pierwsze głosowanie</div>
-            <div className="mt-3 text-xl text-zinc-600">Wyniki pojawią się tutaj na żywo</div>
+          <div className="w-full max-w-5xl text-center">
+            <AttendanceHall roster={roster} attendance={attendance} total={quorum?.total_seats ?? 0} letters className="mx-auto max-h-[30rem]" />
+            <div className="mt-10 text-4xl font-medium text-zinc-300">{missingToQuorum(presentCount, quorum?.required) ?? 'Za chwilę pierwsze głosowanie'}</div>
           </div>
         )}
       </main>
 
       {/* Agenda progress */}
-      {agendaItems.length > 0 && (
+      {!upcoming && agendaItems.length > 0 && (
         <footer className="relative border-t border-zinc-800/80 pt-6">
           <ol className="flex flex-wrap gap-2.5">
             {agendaItems.map((item, idx) => {

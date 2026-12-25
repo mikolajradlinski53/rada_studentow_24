@@ -305,15 +305,15 @@ export function castCount(vote: Vote | null): number {
   return vote?.secret_cast_count ?? 0;
 }
 
-export type NamedBallot = { choice: BallotChoice; name: string };
+export type NamedBallot = { mandateId: string; choice: BallotChoice; name: string };
 
 /** Who voted how in a CLOSED open vote (RLS releases the rows at close); null = couldn't load. */
 export async function fetchNamedBallots(supabase: SupabaseClient, voteId: string): Promise<NamedBallot[] | null> {
   const { data, error } = await supabase
-    .from('ballots').select('choice, mandate:mandates(profile:profiles(full_name))').eq('vote_id', voteId);
+    .from('ballots').select('mandate_id, choice, mandate:mandates(profile:profiles(full_name))').eq('vote_id', voteId);
   if (error) return null;
-  type Row = { choice: BallotChoice; mandate: { profile: { full_name: string | null } | null } | null };
+  type Row = { mandate_id: string; choice: BallotChoice; mandate: { profile: { full_name: string | null } | null } | null };
   return ((data as unknown as Row[]) ?? [])
-    .map((r) => ({ choice: r.choice, name: r.mandate?.profile?.full_name ?? '-' }))
+    .map((r) => ({ mandateId: r.mandate_id, choice: r.choice, name: r.mandate?.profile?.full_name ?? '-' }))
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
 }

@@ -1,10 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useParams } from 'next/navigation';
 import { ChevronLeft } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { FIXED_AGENDA, previousAgenda, type AgendaStart, type DraftItem } from '@/lib/agenda-templates';
+import { broadcastPush } from '@/lib/push-client';
+import { failed } from '@/lib/notify';
 import { plInstant } from '@/lib/dates';
 import { MODES } from '@/components/session/change-sitting';
 import { Segmented } from '@/components/ui/segmented';
@@ -14,6 +17,10 @@ const TYPES = [
   { value: 'regular', label: 'Zwyczajne' },
   { value: 'extraordinary', label: 'Nadzwyczajne' },
 ] as const;
+
+const AGENDAS: { value: AgendaStart; label: string }[] = [
+  { value: 'fixed', label: 'Stałe punkty' }, { value: 'previous', label: 'Jak ostatnio' }, { value: 'empty', label: 'Pusty' },
+];
 
 const field = 'h-12 w-full rounded-xl border border-zinc-700 bg-zinc-800/80 px-4 text-[16px] text-zinc-100 placeholder-zinc-600 outline-none transition-colors focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30';
 
@@ -25,6 +32,15 @@ export default function NewSessionPage() {
   const [type, setType] = useState<(typeof TYPES)[number]['value']>('regular');
   const [trial, setTrial] = useState(false);
   const [mode, setMode] = useState<SessionMode>('in_person');
+
+  const [agenda, setAgenda] = useState<AgendaStart>('fixed');
+  const [previous, setPrevious] = useState<{ title: string; items: DraftItem[] } | null>(null);
+  useEffect(() => {
+    let live = true;
+    previousAgenda(createClient(), orgSlug).then((p) => { if (live) setPrevious(p); });
+    return () => { live = false; };
+  }, [orgSlug]);
+  const items = agenda === 'fixed' ? FIXED_AGENDA : agenda === 'previous' ? previous?.items ?? [] : [];
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -82,6 +98,15 @@ export default function NewSessionPage() {
       return;
     }
 
+    if (items.length) {
+      const { data: added, error: agendaError } = await supabase.from('agenda_items')
+        .insert(items.map((item, i) => ({ ...item, session_id: session.id, position: i + 1 }))).select('id, approval_status');
+      // The sitting exists either way: say so and let them add the items by hand.
+      failed(agendaError, 'Posiedzenie jest utworzone, ale nie udało się dodać punktów porządku obrad. Dodaj je na następnym ekranie.');
+      const pending = added?.find((a) => a.approval_status === 'pending');
+      if (pending) broadcastPush('agenda_review', pending.id); // one notice for the whole agenda
+    }
+
     router.push(`/${orgSlug}/sessions/${session.id}`);
   };
 
@@ -125,6 +150,19 @@ export default function NewSessionPage() {
             Miejsce <span className="font-normal text-zinc-600">(opcjonalnie)</span>
           </label>
           <input id="location" name="location" type="text" placeholder="np. Sala Senatu, bud. A" className={field} />
+        </div>
+
+        <div>
+          <Segmented label="Porządek obrad na start" options={previous ? AGENDAS : AGENDAS.filter((a) => a.value !== 'previous')} value={agenda} onChange={setAgenda}
+            hint={agenda === 'previous' && previous ? `Z posiedzenia „${previous.title}”, bez treści projektów. Zbędne punkty usuniesz na następnym ekranie.`
+              : agenda === 'empty' ? 'Punkty dodasz na następnym ekranie.' : 'Resztę dodasz na następnym ekranie.'} />
+          {items.length > 0 && (
+            <ol key={agenda} aria-label="Punkty na start" className="rise-list mt-3 space-y-2 rounded-2xl border border-zinc-800 bg-zinc-900/50 px-4 py-3.5 text-[14px] text-zinc-300">
+              {items.map((item, i) => (
+                <li key={i} className="flex gap-2.5"><span className="w-5 shrink-0 text-right tabular-nums text-zinc-500">{i + 1}.</span><span className="min-w-0 [overflow-wrap:anywhere]">{item.title}</span></li>
+              ))}
+            </ol>
+          )}
         </div>
 
         <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">

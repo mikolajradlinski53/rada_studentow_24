@@ -23,6 +23,7 @@ test('posiedzenie próbne w jeden klik', async ({ browser, baseURL }) => {
     await chair.getByRole('checkbox', { name: 'Posiedzenie próbne' }).check();
     await chair.getByLabel('Ilu radnych bierze udział').fill('3');
     await chair.screenshot({ path: test.info().outputPath('01-nowa-proba.png'), fullPage: true });
+    await chair.getByRole('radio', { name: 'Pusty' }).click();
     await chair.getByRole('button', { name: 'Utwórz posiedzenie' }).click();
     await chair.waitForURL(/\/sessions\/[0-9a-f-]{36}$/);
     id = chair.url().split('/').pop()!;

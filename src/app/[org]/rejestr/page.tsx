@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { EmptyIcon } from '@/components/ui/empty-icon';
 import Link from 'next/link';
 import { clsx } from 'clsx';
 import { ChevronRight, FileText } from 'lucide-react';
@@ -36,7 +37,7 @@ export default async function PublicRegistryPage({
       <div className="mt-4">
         {!resolutions?.length ? (
           <div className="rounded-2xl border border-dashed border-zinc-800 px-6 py-12 text-center">
-            <FileText className="mx-auto h-8 w-8 text-zinc-600" />
+            <EmptyIcon icon={FileText} />
             <p className="mt-3 text-[15px] text-zinc-300">{q ? `Nic nie znaleziono dla „${q}”` : 'Brak opublikowanych uchwał'}</p>
           </div>
         ) : (

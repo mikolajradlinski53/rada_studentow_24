@@ -27,7 +27,7 @@ export default async function SetPasswordPage() {
           </p>
           <p className="mt-2 break-all text-[13px] text-zinc-500">{user.email}</p>
         </div>
-        <PasswordForm redirectTo="/" submitLabel="Ustaw hasło i przejdź dalej" />
+        <PasswordForm redirectTo="/?nowe=1" submitLabel="Ustaw hasło i przejdź dalej" />
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { clsx } from 'clsx';
@@ -95,9 +95,23 @@ function useLiveSessionId(organId: string) {
  * Dashboard frame: desktop left rail, or on phones a top app bar + bottom tab
  * bar around the scrolling content (native-app layout, safe-area aware).
  */
+/** A new page comes in softly. Animates what is there: nothing is mounted again. */
+function usePageIn(pathname: string) {
+  const ref = useRef<HTMLDivElement>(null);
+  const last = useRef(pathname);
+  useLayoutEffect(() => {
+    if (last.current === pathname) return;
+    last.current = pathname;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    ref.current?.animate?.([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+  }, [pathname]);
+  return ref;
+}
+
 export function AppShell({ children, accent, ...props }: SidebarProps & { children: React.ReactNode; accent: string | null }) {
   const liveId = useLiveSessionId(props.organId);
   const pathname = usePathname();
+  const pageRef = usePageIn(pathname);
   useOrgAccent(accent);
   const liveHref = liveId ? `/${props.orgSlug}/sessions/${liveId}/live` : null;
   const onLivePage = !!liveHref && pathname.startsWith(liveHref);
@@ -145,7 +159,7 @@ export function AppShell({ children, accent, ...props }: SidebarProps & { childr
       </header>
 
       <main className="pl-safe pr-safe min-w-0 flex-1 overflow-y-auto overflow-x-clip overscroll-contain print:overflow-visible print:p-0">
-        <div className="mx-auto max-w-5xl px-4 py-5 md:px-6 md:py-8 print:max-w-none print:p-0">{children}</div>
+        <div ref={pageRef} className="mx-auto max-w-5xl px-4 py-5 md:px-6 md:py-8 print:max-w-none print:p-0">{children}</div>
       </main>
 
       <MobileTabBar orgSlug={props.orgSlug} role={props.role} modules={props.modules} liveId={liveId} badges={props.badges} />

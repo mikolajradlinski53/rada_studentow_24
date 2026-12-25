@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { EmptyIcon } from '@/components/ui/empty-icon';
 import { notFound } from 'next/navigation';
 import { BarChart3, ChevronLeft } from 'lucide-react';
 import { getOrgContext } from '@/lib/org';
@@ -39,7 +40,7 @@ export default async function SummaryPage({
         <p role="alert" className="mt-6 rounded-2xl border border-dashed border-zinc-800 px-6 py-12 text-center text-[15px] text-zinc-300">Nie udało się policzyć kadencji. Odśwież stronę.</p>
       ) : !summary.sittings && !summary.resolutions ? (
         <div className="mt-6 rounded-2xl border border-dashed border-zinc-800 px-6 py-12 text-center">
-          <BarChart3 className="mx-auto h-8 w-8 text-zinc-600" />
+          <EmptyIcon icon={BarChart3} />
           <p className="mt-3 text-[15px] text-zinc-300">Jeszcze nie ma czym się pochwalić</p>
           <p className="mt-1 text-[13px] text-zinc-500">Grafika powstanie po pierwszym zakończonym posiedzeniu.</p>
         </div>

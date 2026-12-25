@@ -3,7 +3,7 @@ import { getMyOrgs } from '@/lib/org';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { redirectIfMfaOwed } from '@/lib/mfa';
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ nowe?: string }> }) {
   const supabase = await createServerSupabase();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect('/login');
@@ -25,5 +25,7 @@ export default async function Home() {
     // (which the proxy would bounce straight back here: redirect loop).
     redirect('/brak-dostepu');
   }
-  redirect(`/${orgs[0].slug}/sessions`);
+  // Just chose the first password of their own: show around once.
+  const first = (await searchParams).nowe === '1' && !user.user_metadata?.intro_done;
+  redirect(`/${orgs[0].slug}/${first ? 'start' : 'sessions'}`);
 }

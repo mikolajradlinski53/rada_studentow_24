@@ -1,11 +1,16 @@
 import { createServerSupabase } from '@/lib/supabase/server';
+import { EmptyIcon } from '@/components/ui/empty-icon';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { clsx } from 'clsx';
 import { BarChart3, CalendarPlus, ChevronRight, ListChecks, Megaphone, MapPin, Plus, Vote, FilePen } from 'lucide-react';
-import { getOrgContext } from '@/lib/org';
+import { getAuthUser, getOrgContext } from '@/lib/org';
+import { requiredSeats } from '@/lib/quorum';
+import { isVotingRole } from '@/lib/roles';
+import { NextSitting } from '@/components/session/next-sitting';
+import { IntroCard } from '@/components/ui/intro-card';
 import { plDay, plLong, plMonthShort, plRelativeDay, plTime, plWeekdayShort } from '@/lib/dates';
-import type { Session, SessionStatus } from '@/types/database';
+import type { Session, SessionRsvp, SessionStatus } from '@/types/database';
 import { InstallPrompt } from '@/components/pwa/install-prompt';
 import { NotificationNudge } from '@/components/pwa/notification-toggle';
 
@@ -24,6 +29,11 @@ const UPCOMING: SessionStatus[] = ['in_progress', 'scheduled', 'draft'];
 /** A called-off sitting stays among the coming ones until its day passes. */
 function isUpcoming(s: Session) {
   return UPCOMING.includes(s.status) || (s.status === 'cancelled' && new Date(s.scheduled_at).getTime() > Date.now() - 12 * 3600_000);
+}
+
+/** Its time passed hours ago and nobody opened it. */
+function isOver(s: Session) {
+  return new Date(s.scheduled_at).getTime() < Date.now() - 6 * 3600_000;
 }
 
 function openOnly<T extends { closes_at: string | null }>(rows: T[]) {
@@ -57,11 +67,25 @@ export default async function SessionsPage({ params }: { params: Promise<{ org: 
       a.status === 'in_progress' ? -1 : b.status === 'in_progress' ? 1 : a.scheduled_at.localeCompare(b.scheduled_at));
   const past = sessions.filter((s) => !isUpcoming(s));
 
+  // The nearest one opens the screen, with the answer at hand. During a sitting the live row does.
+  const next = upcoming[0]?.status === 'in_progress' ? null
+    : upcoming.find((s) => s.status === 'scheduled' && s.kind !== 'circular' && !s.trial_seats && !isOver(s)) ?? null;
+  const user = await getAuthUser();
+  const [{ data: rsvps }, { data: roster }, { data: organ }] = next ? await Promise.all([
+    supabase.rpc('session_rsvp_list', { p_session_id: next.id }),
+    supabase.from('mandates').select('id, role, profile:profiles(full_name)').eq('term_id', next.term_id).eq('is_active', true),
+    supabase.from('organs').select('total_seats, quorum_type, quorum_value').eq('id', ctx.organId).maybeSingle(),
+  ]) : [{ data: null }, { data: null }, { data: null }];
+  const voters = ((roster as unknown as { id: string; role: string; profile: { full_name: string } | null }[] | null) ?? [])
+    .filter((m) => isVotingRole(m.role)).map((m) => ({ mandateId: m.id, name: m.profile?.full_name ?? '-' }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+
   const canCreate = ctx.role === 'admin' || ctx.role === 'chair';
 
   return (
     <div>
       <InstallPrompt />
+      {ctx.mandateId && !user?.user_metadata?.intro_done && <IntroCard org={org} />}
 
       <div className="mb-6 flex items-end justify-between gap-3 md:mb-8">
         <div className="min-w-0">
@@ -124,9 +148,14 @@ export default async function SessionsPage({ params }: { params: Promise<{ org: 
         </Link>
       )}
 
+      {next && (
+        <NextSitting org={org} session={next} voters={voters} required={requiredSeats(organ?.total_seats ?? voters.length, organ)}
+          rsvps={(rsvps as SessionRsvp[] | null) ?? []} myMandateId={ctx.mandateId} canManage={canCreate || next.chaired_by === user?.id} />
+      )}
+
       {!sessions.length ? (
         <div className="rounded-2xl border border-dashed border-zinc-800 px-6 py-12 text-center">
-          <CalendarPlus className="mx-auto h-8 w-8 text-zinc-600" />
+          <EmptyIcon icon={CalendarPlus} />
           <p className="mt-3 text-[15px] text-zinc-300">Brak posiedzeń</p>
           <p className="mt-1 text-[13px] text-zinc-500">
             {canCreate ? 'Zaplanuj pierwsze, radni zobaczą porządek obrad.' : 'Gdy prowadzący zaplanuje posiedzenie, pojawi się tutaj.'}
@@ -140,9 +169,9 @@ export default async function SessionsPage({ params }: { params: Promise<{ org: 
         </div>
       ) : (
         <div className="space-y-8">
-          {upcoming.length > 0 && (
-            <Group title="Nadchodzące">
-              {upcoming.map((s) => <SessionRow key={s.id} s={s} org={org} />)}
+          {upcoming.some((s) => s !== next) && (
+            <Group title={next ? 'Później' : 'Nadchodzące'}>
+              {upcoming.filter((s) => s !== next).map((s) => <SessionRow key={s.id} s={s} org={org} />)}
             </Group>
           )}
           {past.length > 0 && (

@@ -1,5 +1,6 @@
 'use client';
 
+import { EmptyIcon } from '@/components/ui/empty-icon';
 import { plural } from '@/lib/plural';
 import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
@@ -504,7 +505,7 @@ function Avatar({ name, muted }: { name: string; muted?: boolean }) {
 function EmptyState({ onAdd }: { onAdd: () => void }) {
   return (
     <div className="rounded-2xl border border-dashed border-zinc-800 px-6 py-10 text-center">
-      <Users className="mx-auto h-8 w-8 text-zinc-600" />
+      <EmptyIcon icon={Users} />
       <p className="mt-3 text-[15px] text-zinc-300">Nikt jeszcze nie ma dostępu</p>
       <p className="mt-1 text-[13px] text-zinc-500">Dodaj radnych, możesz wkleić całą listę naraz.</p>
       <button onClick={onAdd} className="press mt-4 h-10 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white">Dodaj radnych</button>

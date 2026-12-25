@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client';
 import { electionNote } from '@/lib/election';
 import { fetchNamedBallots, fetchElectionResults, outcomeOf, type NamedBallot } from '@/lib/use-live-session';
 import { failed } from '@/lib/notify';
+import { AdoptedGlow } from '@/components/session/adopted-glow';
 import { TallyBar, RESULT_TONE, resultLabel, choiceLabels } from '@/components/session/tally';
 import type { BallotChoice, ElectionResult, Vote } from '@/types/database';
 
@@ -104,12 +105,13 @@ export function ClosedVoteCard({ vote, eligible, canDecide = false }: { vote: Vo
   const labels = choiceLabels(vote.vote_kind);
   const kind = vote.vote_kind === 'opinion' ? 'opiniowania' : 'głosowania';
   return (
-    <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4 sm:p-5">
+    <div className="relative rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4 sm:p-5">
+      <AdoptedGlow key={vote.id} vote={vote} />
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="truncate text-[13px] font-semibold uppercase tracking-wide text-zinc-400">
           Wynik {kind} {vote.vote_type === 'secret' ? 'tajnego' : 'jawnego'}
         </h2>
-        <span className={clsx('shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium', RESULT_TONE[result])}>
+        <span key={vote.id} className={clsx('pop shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium', RESULT_TONE[result])}>
           {resultLabel(vote)}
         </span>
       </div>

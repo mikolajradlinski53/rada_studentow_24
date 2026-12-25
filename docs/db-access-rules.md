@@ -115,6 +115,10 @@ nie przepuści (albo odwrotnie: baza przepuści, czego UI nie pokazuje).
    `agenda_items.description`. Każde nowe miejsce, które liczy „głosowania nad punktem”,
    musi pomijać `amendment_id`. „Czyj mandat” sprawdza `my_mandate(term_id)`.
 
+15. **Przypomnienie o odpowiedzi (migracja 067).** `claim_rsvp_nudge()` oddaje adresy
+    powiadomień tylko prowadzącemu, tylko radnych bez odpowiedzi „będę / nie będę”
+    i nie częściej niż co 12 godzin na posiedzenie.
+
 ## Jak sprawdzić nową regułę
 
 Stałe testy: `npm run db:test` ([access-rules.sql](../supabase/tests/access-rules.sql)).

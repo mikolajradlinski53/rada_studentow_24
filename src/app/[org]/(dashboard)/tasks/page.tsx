@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { EmptyIcon } from '@/components/ui/empty-icon';
 import { ListChecks } from 'lucide-react';
 import { getOrgContext } from '@/lib/org';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -29,7 +30,7 @@ export default async function TasksPage({ params }: { params: Promise<{ org: str
       </div>
       {!tasks.length ? (
         <div className="rounded-2xl border border-dashed border-zinc-800 px-6 py-12 text-center">
-          <ListChecks className="mx-auto h-8 w-8 text-zinc-600" />
+          <EmptyIcon icon={ListChecks} />
           <p className="mt-3 text-[15px] text-zinc-300">Brak spraw</p>
           <p className="mt-1 text-[13px] text-zinc-500">
             {canManage ? 'Dodaj sprawę tutaj albo na stronie uchwały, z której wynika.' : 'Gdy przewodniczący doda sprawę, pojawi się tutaj.'}

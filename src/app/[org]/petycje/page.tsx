@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { EmptyIcon } from '@/components/ui/empty-icon';
 import Link from 'next/link';
 import { clsx } from 'clsx';
 import { ChevronLeft, ChevronRight, Megaphone, Plus } from 'lucide-react';
@@ -41,7 +42,7 @@ export default async function PetitionsPage({ params }: { params: Promise<{ org:
         </div>
       ) : (
         <div className="mt-6 rounded-2xl border border-dashed border-zinc-800 px-6 py-12 text-center">
-          <Megaphone className="mx-auto h-8 w-8 text-zinc-600" />
+          <EmptyIcon icon={Megaphone} />
           <p className="mt-3 text-[15px] text-zinc-300">Nie ma jeszcze żadnej petycji</p>
         </div>
       )}

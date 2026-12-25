@@ -1,4 +1,5 @@
 import { createServerSupabase } from '@/lib/supabase/server';
+import { EmptyIcon } from '@/components/ui/empty-icon';
 import { notFound } from 'next/navigation';
 import { format } from 'date-fns';
 import { PL_TZ, plDayBoundsISO } from '@/lib/dates';
@@ -50,7 +51,7 @@ export default async function AuditPage({
 
       {!logs?.length ? (
         <div className="rounded-2xl border border-dashed border-zinc-800 px-6 py-12 text-center">
-          <ShieldCheck className="mx-auto h-8 w-8 text-zinc-600" />
+          <EmptyIcon icon={ShieldCheck} />
           <p className="mt-3 text-[15px] text-zinc-300">Brak wpisów</p>
           <p className="mt-1 text-[13px] text-zinc-500">{action || from || to ? 'Zmień filtry, aby zobaczyć więcej.' : 'Działania pojawią się tutaj automatycznie.'}</p>
         </div>

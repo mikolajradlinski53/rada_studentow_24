@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { EmptyIcon } from '@/components/ui/empty-icon';
 import { notFound } from 'next/navigation';
 import { ChevronRight, ClipboardCheck } from 'lucide-react';
 import { getOrgContext } from '@/lib/org';
@@ -52,7 +53,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ org: st
 
       {!groups.length ? (
         <div className="mt-6 rounded-2xl border border-dashed border-zinc-800 px-6 py-12 text-center">
-          <ClipboardCheck className="mx-auto h-8 w-8 text-zinc-600" />
+          <EmptyIcon icon={ClipboardCheck} />
           <p className="mt-3 text-[15px] text-zinc-300">Nic nie czeka na akceptację</p>
           <p className="mt-1 text-[13px] text-zinc-500">Gdy prowadzący doda lub zmieni punkt porządku obrad, pojawi się tutaj.</p>
         </div>

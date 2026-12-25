@@ -10,5 +10,5 @@ export default async function ProjectorPage({ params }: { params: Promise<{ org:
   const ctx = await getOrgContext(org);
   if (!ctx) notFound();
 
-  return <ProjectorView sessionId={id} />;
+  return <ProjectorView org={org} sessionId={id} />;
 }

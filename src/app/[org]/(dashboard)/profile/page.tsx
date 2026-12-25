@@ -7,6 +7,7 @@ import { NotificationSettings } from '@/components/pwa/notification-toggle';
 import { ThemePicker } from '@/components/pwa/theme-picker';
 import { CalendarFeed } from '@/components/pwa/calendar-feed';
 import { LogoutButton, OrgSwitcher } from '@/components/ui/sidebar';
+import { MyTerm } from './my-term';
 import { ProfileForm } from './profile-form';
 import { PasswordForm } from '@/components/auth/password-form';
 import { MfaSettings } from '@/components/auth/mfa';
@@ -36,6 +37,8 @@ export default async function ProfilePage({ params }: { params: Promise<{ org: s
         </p>
       </div>
 
+      <MyTerm ctx={ctx} />
+
       <ProfileForm
         org={org}
         initialName={profile?.full_name ?? ''}
@@ -47,6 +50,9 @@ export default async function ProfilePage({ params }: { params: Promise<{ org: s
         <NotificationSettings />
         <ThemePicker />
         <CalendarFeed />
+        <Link href={`/${org}/start`} className="press flex h-12 items-center justify-between rounded-xl border border-zinc-800 bg-zinc-900/50 px-4 text-[15px] text-zinc-100 hover:border-zinc-700">
+          Pierwsze kroki <ChevronRight className="h-4 w-4 text-zinc-500" aria-hidden />
+        </Link>
       </section>
 
       <section className="space-y-3">

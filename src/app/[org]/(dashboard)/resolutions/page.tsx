@@ -1,4 +1,5 @@
 import { createServerSupabase } from '@/lib/supabase/server';
+import { EmptyIcon } from '@/components/ui/empty-icon';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { clsx } from 'clsx';
@@ -52,7 +53,7 @@ export default async function ResolutionsPage({
 
       {!resolutions?.length ? (
         <div className="rounded-2xl border border-dashed border-zinc-800 px-6 py-12 text-center">
-          <FileText className="mx-auto h-8 w-8 text-zinc-600" />
+          <EmptyIcon icon={FileText} />
           <p className="mt-3 text-[15px] text-zinc-300">{q ? 'Nic nie znaleziono' : 'Brak uchwał'}</p>
           <p className="mt-1 text-[13px] text-zinc-500">{q ? 'Spróbuj innego słowa albo numeru uchwały.' : 'Uchwała powstaje z przyjętego głosowania na posiedzeniu.'}</p>
         </div>

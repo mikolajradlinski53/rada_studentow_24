@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { EmptyIcon } from '@/components/ui/empty-icon';
 import { notFound } from 'next/navigation';
 import { clsx } from 'clsx';
 import { BarChart3, ChevronLeft, Sparkles } from 'lucide-react';
@@ -67,7 +68,7 @@ export default async function StatsPage({
 
       {!sittings ? (
         <div className="mt-8 rounded-2xl border border-dashed border-zinc-800 px-6 py-12 text-center">
-          <BarChart3 className="mx-auto h-8 w-8 text-zinc-600" />
+          <EmptyIcon icon={BarChart3} />
           <p className="mt-3 text-[15px] text-zinc-300">Jeszcze nie ma danych</p>
           <p className="mt-1 text-[13px] text-zinc-500">Statystyki pojawią się po pierwszym przeprowadzonym posiedzeniu.</p>
         </div>

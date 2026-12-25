@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { clsx } from 'clsx';
-import { Check, ChevronDown, UserCheck, UserX } from 'lucide-react';
+import { BellRing, Check, ChevronDown, UserCheck, UserX } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { subscribeTopic } from '@/lib/realtime';
+import { plural } from '@/lib/plural';
 import type { SessionRsvp } from '@/types/database';
 
 type RosterEntry = { mandateId: string; name: string };
@@ -15,11 +16,15 @@ type RosterEntry = { mandateId: string; name: string };
  * chair also sees names (who to chase before the sitting).
  */
 export function SessionRsvpCard({
-  sessionId, myMandateId, canManage, roster, required, initial,
+  sessionId, myMandateId, canManage, canNudge = false, embedded = false, roster, required, initial,
 }: {
   sessionId: string;
   myMandateId: string;
   canManage: boolean;
+  /** May send a reminder to those who haven't answered. */
+  canNudge?: boolean;
+  /** Inside another card: no frame of its own. */
+  embedded?: boolean;
   roster: RosterEntry[];
   required: number;
   initial: SessionRsvp[];
@@ -71,7 +76,7 @@ export function SessionRsvpCard({
   const forecastOk = byStatus.yes.length >= required;
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/50">
+    <section className={clsx(!embedded && 'overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/50')}>
       {isMember && (
         <div className="border-b border-zinc-800/80 p-4">
           <div className="text-[15px] font-medium text-zinc-100">Będziesz na posiedzeniu?</div>
@@ -122,6 +127,8 @@ export function SessionRsvpCard({
           </span>
         </div>
 
+        {canNudge && byStatus.none.length > 0 && <Nudge sessionId={sessionId} waiting={byStatus.none.length} />}
+
         {canManage && (
           <>
             <button onClick={() => setShowNames((v) => !v)} aria-expanded={showNames}
@@ -139,6 +146,36 @@ export function SessionRsvpCard({
         )}
       </div>
     </section>
+  );
+}
+
+function Nudge({ sessionId, waiting }: { sessionId: string; waiting: number }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
+  const [answer, setAnswer] = useState('');
+  const send = async () => {
+    setState('busy');
+    const res = await fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event: 'rsvp_nudge', id: sessionId }) }).catch(() => null);
+    const sent = res?.ok ? Number((await res.json().catch(() => ({}))).sent ?? 0) : null;
+    if (sent !== null) {
+      setAnswer(sent ? `Przypomnienie poszło na ${sent} ${plural(sent, 'urządzenie', 'urządzenia', 'urządzeń')}.`
+        : 'Nikt z tych osób nie odebrał przypomnienia: nie mają włączonych powiadomień.');
+      setState('done');
+    } else {
+      setAnswer(res?.status === 429 ? 'Przypomnienie już dziś poszło. Następne można wysłać po 12 godzinach.'
+        : res?.status === 501 ? 'Powiadomienia nie są włączone na tym serwerze.' : 'Nie udało się wysłać przypomnienia. Spróbuj ponownie.');
+      setState(res?.status === 429 ? 'done' : 'idle');
+    }
+  };
+  return (
+    <div className="mt-3">
+      {state !== 'done' && (
+        <button onClick={send} disabled={state === 'busy'}
+          className="press flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-zinc-700 text-[14px] font-medium text-zinc-200 hover:border-zinc-500 disabled:opacity-50">
+          <BellRing className="h-4 w-4 text-indigo-300" /> {state === 'busy' ? 'Wysyłanie…' : `Szturchnij spóźnialskich (${waiting})`}
+        </button>
+      )}
+      {answer && <p role="status" className="mt-2 px-1 text-[13px] text-zinc-400">{answer}</p>}
+    </div>
   );
 }
 

@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { EmptyIcon } from '@/components/ui/empty-icon';
 import { FilePen } from 'lucide-react';
 import { getOrgContext } from '@/lib/org';
 import { isVotingRole } from '@/lib/roles';
@@ -43,7 +44,7 @@ export default async function ProposalsPage({ params }: { params: Promise<{ org:
         <p role="alert" className="rounded-2xl border border-dashed border-zinc-800 px-6 py-12 text-center text-[15px] text-zinc-300">Nie udało się wczytać projektów. Odśwież stronę.</p>
       ) : !proposals.length ? (
         <div className="rounded-2xl border border-dashed border-zinc-800 px-6 py-12 text-center">
-          <FilePen className="mx-auto h-8 w-8 text-zinc-600" />
+          <EmptyIcon icon={FilePen} />
           <p className="mt-3 text-[15px] text-zinc-300">Nie ma jeszcze projektów</p>
           <p className="mt-1 text-[13px] text-zinc-500">Każdy w radzie może napisać uchwałę. Szkic widzisz tylko Ty, dopóki go nie pokażesz.</p>
         </div>

@@ -2,7 +2,7 @@ import { createServerSupabase } from '@/lib/supabase/server';
 import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
 import { clsx } from 'clsx';
-import { CalendarDays, CalendarPlus, ChevronLeft, FileText, MapPin, Radio, ScrollText, Users } from 'lucide-react';
+import { CalendarDays, CalendarPlus, ChevronLeft, FileText, MapPin, MonitorUp, Radio, ScrollText, Users } from 'lucide-react';
 import { AgendaEditor } from '@/components/session/agenda-editor';
 import { ChangeSitting, RestoreSitting } from '@/components/session/change-sitting';
 import { StartSessionButtonClient } from '@/components/session/start-session-button';
@@ -13,6 +13,7 @@ import { CreateResolutionButton } from '@/components/session/create-resolution-b
 import { getOrgContext } from '@/lib/org';
 import { isVotingRole } from '@/lib/roles';
 import { plLong } from '@/lib/dates';
+import { requiredSeats } from '@/lib/quorum';
 import type { SessionRsvp, SessionStatus } from '@/types/database';
 import { SessionRsvpCard } from '@/components/session/session-rsvp';
 import { ScrutinyCommittee } from '@/components/session/scrutiny-committee';
@@ -91,9 +92,7 @@ export default async function SessionDetailPage({
   // An ended term keeps the seats it had (migration 065).
   const termSeats = (session as { term?: { total_seats?: number | null } }).term?.total_seats;
   const seats = session.trial_seats ?? termSeats ?? organQ?.total_seats ?? voters.length;
-  const required = trial ? Math.floor(seats / 2) + 1 : organQ?.quorum_type === 'two_thirds' ? Math.ceil((seats * 2) / 3)
-    : organQ?.quorum_type === 'custom' && organQ.quorum_value ? Number(organQ.quorum_value)
-    : Math.floor(seats / 2) + 1;
+  const required = requiredSeats(seats, organQ, trial);
 
   const organ = (session as { organ?: { short_name?: string; total_seats?: number } }).organ;
   const term = (session as { term?: { label?: string } }).term?.label;
@@ -144,6 +143,12 @@ export default async function SessionDetailPage({
             </a>
           )}
           {canStart && <ChangeSitting key={`${session.scheduled_at} ${session.mode}`} session={session} answers={(rsvps as SessionRsvp[] | null)?.length ?? 0} />}
+          {canManage && (upcoming || isLive) && (
+            <Link href={`/${org}/projector/${session.id}`} target="_blank"
+              className="press inline-flex h-10 items-center gap-1.5 rounded-xl border border-zinc-700 px-3.5 text-[13px] font-medium text-zinc-200 hover:border-zinc-500">
+              <MonitorUp className="h-4 w-4" /> Widok rzutnika
+            </Link>
+          )}
           {cancelled && canManage && <RestoreSitting sessionId={session.id} />}
         </div>
 
@@ -171,6 +176,7 @@ export default async function SessionDetailPage({
         <section className="mb-8">
           <h2 className="mb-2.5 text-[13px] font-medium uppercase tracking-wide text-zinc-500">Obecność</h2>
           <SessionRsvpCard key={session.scheduled_at} sessionId={session.id} myMandateId={ctx.mandateId} canManage={canManage}
+            canNudge={canManage && session.status === 'scheduled' && !trial}
             roster={voters} required={required} initial={(rsvps as SessionRsvp[]) ?? []} />
         </section>
       )}

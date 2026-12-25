@@ -38,9 +38,14 @@
 @keyframes pop { 0% { transform: scale(0.6); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } }
 @keyframes grow-x { from { transform: scaleX(0); } }
 @keyframes diff-mark { from { background-size: 0% 100%; } }
+@keyframes glow { 25% { opacity: 1; } }
+@keyframes ring-in { from { stroke-dasharray: 0 264; } }
 @utility rise { animation: rise 320ms var(--ease-out) backwards; }
 @utility pop { animation: pop 380ms var(--ease-out) backwards; }
 @utility grow-x { transform-origin: left; animation: grow-x 700ms var(--ease-out) backwards; }
+/* Something was just adopted: green light from below, once, never in the way. */
+@utility glow { opacity: 0; background: radial-gradient(120% 90% at 50% 100%, color-mix(in oklab, var(--color-emerald-500) 45%, transparent), transparent 70%); animation: glow 1600ms ease-out; }
+@utility ring-in { animation: ring-in 900ms var(--ease-out) backwards; }
 /* A list comes in one after another; from the sixth on together, nobody waits. */
 @utility rise-list {
   & > * { animation: rise 320ms var(--ease-out) backwards; }

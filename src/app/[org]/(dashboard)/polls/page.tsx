@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { EmptyIcon } from '@/components/ui/empty-icon';
 import { notFound } from 'next/navigation';
 import { ChevronLeft, Vote } from 'lucide-react';
 import { getOrgContext } from '@/lib/org';
@@ -47,7 +48,7 @@ export default async function PollsPage({ params }: { params: Promise<{ org: str
 
       {!polls.length ? (
         <div className="rounded-2xl border border-dashed border-zinc-800 px-6 py-12 text-center">
-          <Vote className="mx-auto h-8 w-8 text-zinc-600" />
+          <EmptyIcon icon={Vote} />
           <p className="mt-3 text-[15px] text-zinc-300">Brak ankiet</p>
           <p className="mt-1 text-[13px] text-zinc-500">
             {canManage ? 'Zapytaj radnych np. o termin posiedzenia albo opinię w sprawie.' : 'Gdy przewodniczący zada pytanie, pojawi się tutaj.'}

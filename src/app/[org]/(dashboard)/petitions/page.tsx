@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { EmptyIcon } from '@/components/ui/empty-icon';
 import { notFound } from 'next/navigation';
 import { ExternalLink, Megaphone } from 'lucide-react';
 import { getOrgContext } from '@/lib/org';
@@ -44,7 +45,7 @@ export default async function PetitionsAdminPage({ params }: { params: Promise<{
       </div>
       {!petitions.length ? (
         <div className="rounded-2xl border border-dashed border-zinc-800 px-6 py-12 text-center">
-          <Megaphone className="mx-auto h-8 w-8 text-zinc-600" />
+          <EmptyIcon icon={Megaphone} />
           <p className="mt-3 text-[15px] text-zinc-300">Nie ma petycji</p>
           <p className="mt-1 text-[13px] text-zinc-500">
             {published ? 'Gdy student coś wyśle, pojawi się tutaj do zatwierdzenia.' : 'Petycje są wyłączone. Administrator włącza je w ustawieniach publicznej strony rady.'}

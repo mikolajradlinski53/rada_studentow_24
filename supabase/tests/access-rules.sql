@@ -511,6 +511,9 @@ begin
   update agenda_items set approval_status = 'approved' where id = i2;
   insert into amendments (agenda_item_id, mandate_id, no, old_text, new_text) values (i2, m2, 1, 'one', 'ONE') returning id into am;
   insert into votes (session_id, agenda_item_id, amendment_id, title, vote_type, vote_kind, status, opened_at) values (s2, i2, am, 'x', 'open', 'motion', 'open', now()) returning id into v2;
+  -- Reminder about the next sitting: c has answered, b hasn't, d (secretary) isn't asked.
+  insert into session_rsvps (session_id, mandate_id, status) values (nxt, mc, 'yes');
+  insert into push_subscriptions (profile_id, endpoint, p256dh, auth) values (b, 'https://probe/b', 'x', 'x'), (c, 'https://probe/c', 'x', 'x'), (d, 'https://probe/d', 'x', 'x');
   px := format('(select id from proposals where term_id=%L and title=''probe'')', t1);
   ax := format('(select id from amendments where agenda_item_id=%L and no=%%s)', it);
 
@@ -587,7 +590,12 @@ begin
     (474, 'amendment + tie: announced', 'ok', c, format('select announce_vote_results((select v.id from votes v where v.session_id=%L and v.results_announced_at is null))', s2)),
     (475, 'amendment + tie: still open while level', 'ok', b, format('select 1 from amendments a join votes v on v.amendment_id=a.id where a.agenda_item_id=%L and a.no=2 and a.status=''proposed'' and v.result=''tie''', i2)),
     (476, 'amendment + tie: the chair decides', 'ok', a, format('select cast_deciding_vote((select v.id from votes v where v.session_id=%L and v.result=''tie''),''for'')', s2)),
-    (477, 'amendment + tie: then the text changes', 'ok', b, format('select 1 from agenda_items where id=%L and description=''ONE 2''', i2))
+    (477, 'amendment + tie: then the text changes', 'ok', b, format('select 1 from agenda_items where id=%L and description=''ONE 2''', i2)),
+    (481, 'nudge: councillor', 'not_authorized', b, format('select claim_rsvp_nudge(%L)', nxt)),
+    (482, 'nudge: outsider', 'not_authorized', z, format('select claim_rsvp_nudge(%L)', nxt)),
+    (483, 'nudge: a sitting under way', 'wrong_step', a, format('select claim_rsvp_nudge(%L)', live)),
+    (484, 'nudge: only who hasn''t answered', 'ok', a, format('select 1 from (select array_agg(sub_endpoint) e from claim_rsvp_nudge(%L)) q where ''https://probe/b''=any(e) and not e && array[''https://probe/c'',''https://probe/d'']', nxt)),
+    (485, 'nudge: again at once', 'nudge_too_soon', a, format('select claim_rsvp_nudge(%L)', nxt))
   ) q(n, step, expected, uid, q) loop
     insert into cases (n, step, expected, uid, q, aal) values (r.n, r.step, r.expected, r.uid, r.q, 'aal2');
   end loop;

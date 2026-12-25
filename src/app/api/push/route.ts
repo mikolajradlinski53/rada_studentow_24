@@ -11,8 +11,8 @@ export const runtime = 'nodejs';
 // The chair's client calls this right after opening a vote / session. Who may
 // broadcast, dedupe and recipient selection all live in the
 // claim_push_broadcast RPC (migration 014) — this route only signs and sends.
-type PushEvent = 'vote_opened' | 'session_opened' | 'session_changed' | 'session_cancelled' | 'poll_opened' | 'agenda_review' | 'agenda_reviewed';
-const EVENTS: PushEvent[] = ['vote_opened', 'session_opened', 'session_changed', 'session_cancelled', 'poll_opened', 'agenda_review', 'agenda_reviewed'];
+type PushEvent = 'vote_opened' | 'session_opened' | 'session_changed' | 'session_cancelled' | 'poll_opened' | 'agenda_review' | 'agenda_reviewed' | 'rsvp_nudge';
+const EVENTS: PushEvent[] = ['vote_opened', 'session_opened', 'session_changed', 'session_cancelled', 'poll_opened', 'agenda_review', 'agenda_reviewed', 'rsvp_nudge'];
 
 type Payload = PushPayload;
 
@@ -33,10 +33,10 @@ export async function POST(request: Request) {
   const payload = await buildPayload(supabase, event, id);
   if (!payload) return NextResponse.json({ error: 'Nie znaleziono.' }, { status: 404 });
 
-  const { data: targets, error } = await supabase.rpc('claim_push_broadcast', {
-    p_event: event,
-    p_target_id: id,
-  });
+  const { data: targets, error } = event === 'rsvp_nudge'
+    ? await supabase.rpc('claim_rsvp_nudge', { p_session_id: id }) // only those without an answer, every 12 h (migration 067)
+    : await supabase.rpc('claim_push_broadcast', { p_event: event, p_target_id: id });
+  if (error?.message.includes('nudge_too_soon')) return NextResponse.json({ error: 'Za wcześnie na kolejne przypomnienie.' }, { status: 429 });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   const subs = (targets as { sub_endpoint: string; sub_p256dh: string; sub_auth: string }[] | null) ?? [];
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
     subs.map((s) => ({ endpoint: s.sub_endpoint, p256dh: s.sub_p256dh, auth: s.sub_auth })),
     payload,
     // A vote is only actionable for a few minutes - no point delivering it later.
-    event === 'vote_opened' ? 600 : event === 'session_changed' || event === 'session_cancelled' ? 24 * 3600 : 3600
+    event === 'vote_opened' ? 600 : event === 'session_changed' || event === 'session_cancelled' || event === 'rsvp_nudge' ? 24 * 3600 : 3600
   );
   // 404/410 = the device unsubscribed or the browser dropped it -> forget it.
   if (gone.length) await supabase.rpc('prune_push_subscriptions', { p_endpoints: gone });
@@ -144,6 +144,15 @@ Uwaga: ${item.approval_note}` : ''}`,
       body: `${session.title}\n${when}${off ? (session.cancel_reason ? `\nPowód: ${session.cancel_reason}` : '') : session.location ? `, ${session.location}` : ''}`,
       url: `/${slug}/sessions/${sessionId}`,
       tag: `session-plan-${sessionId}`,
+    };
+  }
+
+  if (event === 'rsvp_nudge') {
+    return {
+      title: '👋 Będziesz na posiedzeniu?',
+      body: `${session.title}\n${plLong(new Date(session.scheduled_at))}\nOdpowiedz w aplikacji: będę albo nie będę.`,
+      url: `/${slug}/sessions/${sessionId}`,
+      tag: `rsvp-${sessionId}`,
     };
   }
 
