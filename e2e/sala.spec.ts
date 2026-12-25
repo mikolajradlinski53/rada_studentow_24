@@ -107,7 +107,7 @@ test('pierwsze kroki, najbliższe posiedzenie i sala obrad', async ({ browser, b
     await phone.reload();
     const card = phone.getByRole('region', { name: 'Najbliższe posiedzenie' });
     await expect(card.getByRole('link', { name: /Styczniowe/ })).toContainText('Sala Senatu');
-    await expect(card.getByText(/^za (1|2) godz\.$/)).toBeVisible();
+    await expect(card.getByText(/^za 1 godz\. \d+ min$/)).toBeVisible();
     await card.getByRole('button', { name: 'Będę', exact: true }).click();
     await expect(card.getByText('1 będzie')).toBeVisible();
     await expect(card.getByRole('button', { name: /Szturchnij/ })).toHaveCount(0); // only who runs the sitting
@@ -119,7 +119,7 @@ test('pierwsze kroki, najbliższe posiedzenie i sala obrad', async ({ browser, b
     expect((await db.from('push_events').select('event').eq('target_id', id)).data).toEqual([{ event: 'rsvp_nudge' }]);
     await chair.reload();
     await chair.getByRole('button', { name: 'Szturchnij spóźnialskich (4)' }).click();
-    await expect(chair.getByText('Następne można wysłać po 12 godzinach.')).toBeVisible();
+    await expect(chair.getByText('Można je wysyłać co 12 godzin.')).toBeVisible();
     await shot(chair, '06-szturchniecie');
     const refused = await phone.request.post('/api/push', { data: { event: 'rsvp_nudge', id } });
     expect(refused.ok()).toBe(false);

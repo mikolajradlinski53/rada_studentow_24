@@ -83,10 +83,10 @@ export function FirstSteps({ org, voter }: { org: string; voter: boolean }) {
           <>
             <Title text="Zagłosuj na próbę">{voter ? 'Gdy ruszy głosowanie, te przyciski pojawią się same.' : 'W tej radzie głosują radni. Zobacz, jak to u nich wygląda.'} Tutaj nic się nie zapisuje.</Title>
             <div className="relative mt-6 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
+              {choice && <AdoptedGlow vote={{ id: 'proba', result: 'passed', results_announced_at: votedAt }} />}
               <p className="text-[17px] font-semibold leading-snug text-zinc-100">Czy rada powinna kupić ekspres do kawy?</p>
               {choice ? (
                 <div aria-live="polite">
-                  <AdoptedGlow vote={{ id: 'proba', result: 'passed', results_announced_at: votedAt }} />
                   <Hall seats={room(choice, true)} letters label="Głosy na sali" className="mx-auto mt-4 max-w-72" />
                   <div className="mt-4 flex items-center justify-between gap-3">
                     <span className="pop rounded-full bg-emerald-900/50 px-3 py-1 text-[14px] font-semibold text-emerald-300">Przyjęto</span>

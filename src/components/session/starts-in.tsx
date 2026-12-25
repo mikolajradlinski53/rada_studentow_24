@@ -18,12 +18,13 @@ export function useNow(everyMs: number) {
   return now;
 }
 
-/** "za 3 dni", "jutro", "za 5 godz.", "za 12 min" */
+/** "za 3 dni", "jutro", "za 1 godz. 20 min", "za 12 min" */
 export function startsInText(at: Date, now: number) {
   const ms = at.getTime() - now;
   if (ms <= 0) return 'zaraz początek';
-  if (ms < HOUR) return `za ${Math.ceil(ms / MIN)} min`;
-  if (ms < 12 * HOUR) return `za ${Math.round(ms / HOUR)} godz.`;
+  const min = Math.ceil(ms / MIN);
+  if (min < 60) return `za ${min} min`;
+  if (ms < 12 * HOUR) return `za ${Math.floor(min / 60)} godz.${min % 60 ? ` ${min % 60} min` : ''}`;
   const rel = plRelativeDay(at, new Date(now));
   if (rel) return rel.toLowerCase();
   const days = Math.max(2, Math.round(ms / DAY));

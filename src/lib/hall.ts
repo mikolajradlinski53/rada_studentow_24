@@ -41,4 +41,4 @@ export function seatPeople(people: { id: string; name: string }[], lit: Map<stri
   });
 }
 
-export const initials = (name: string) => name.trim().split(/\s+/).map((w) => w[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase();
+export const initials = (name: string) => name.length <= 2 ? name : name.trim().split(/\s+/).map((w) => w[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase();

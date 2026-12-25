@@ -142,7 +142,7 @@ export function ProjectorView({ org, sessionId }: { org: string; sessionId: stri
           </span>
           </>)}
           {now && (
-            <span className="border-l border-zinc-800 pl-4 font-mono text-3xl tabular-nums text-zinc-400">
+            <span className={clsx(!upcoming && 'border-l border-zinc-800 pl-4', 'font-mono text-3xl tabular-nums text-zinc-400')}>
               {now.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}
             </span>
           )}

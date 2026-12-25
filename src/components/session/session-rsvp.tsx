@@ -161,7 +161,7 @@ function Nudge({ sessionId, waiting }: { sessionId: string; waiting: number }) {
         : 'Nikt z tych osób nie odebrał przypomnienia: nie mają włączonych powiadomień.');
       setState('done');
     } else {
-      setAnswer(res?.status === 429 ? 'Przypomnienie już dziś poszło. Następne można wysłać po 12 godzinach.'
+      setAnswer(res?.status === 429 ? 'Przypomnienie niedawno poszło. Można je wysyłać co 12 godzin.'
         : res?.status === 501 ? 'Powiadomienia nie są włączone na tym serwerze.' : 'Nie udało się wysłać przypomnienia. Spróbuj ponownie.');
       setState(res?.status === 429 ? 'done' : 'idle');
     }

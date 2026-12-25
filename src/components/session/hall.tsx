@@ -22,11 +22,12 @@ export function Hall({ seats, label, letters = false, className }: { seats: Seat
     <svg role="img" aria-label={label} viewBox={`${-edge} ${-edge} ${2 * edge} ${edge + 0.5}`} className={clsx('block w-full select-none', className)}>
       {places.map((p, i) => {
         const s = seats[i];
+        const wave = { transitionDelay: `${Math.round((i / seats.length) * 500)}ms` };
         return (
           <g key={s.key} transform={`translate(${p.x.toFixed(3)} ${p.y.toFixed(3)})`}>
-            <circle r={0.4} className={clsx('transition-[fill] duration-500', FILL[s.tone])} style={{ transitionDelay: `${Math.round((i / seats.length) * 500)}ms` }} />
+            <circle r={0.4} className={clsx('transition-[fill] duration-500', FILL[s.tone])} style={wave} />
             {letters && s.name && (
-              <text aria-hidden textAnchor="middle" dy="0.11" fontSize="0.3" fontWeight="600" className={INK[s.tone]}>{initials(s.name)}</text>
+              <text aria-hidden textAnchor="middle" dy="0.11" fontSize="0.3" fontWeight="600" className={clsx('transition-[fill] duration-500', INK[s.tone])} style={wave}>{initials(s.name)}</text>
             )}
           </g>
         );
