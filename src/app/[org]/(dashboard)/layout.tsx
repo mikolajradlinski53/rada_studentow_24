@@ -49,6 +49,11 @@ export default async function DashboardLayout({
     petitions = { petitions: count ?? 0 };
   }
 
+  // Drafts sent to the presidium (migration 066).
+  const { count: proposals } = ctx.role === 'admin' || ctx.role === 'chair'
+    ? await supabase.from('proposals').select('id', { count: 'exact', head: true }).eq('term_id', ctx.termId).eq('status', 'submitted')
+    : { count: 0 };
+
   return (
     <AppShell
       accent={ctx.org.accent_color}
@@ -60,7 +65,7 @@ export default async function DashboardLayout({
       role={ctx.role}
       modules={ctx.org.enabled_modules}
       orgs={orgs}
-      badges={{ review: reviewCount, tasks: taskCount ?? 0, ...petitions }}
+      badges={{ review: reviewCount, tasks: taskCount ?? 0, proposals: proposals ?? 0, ...petitions }}
     >
       {children}
     </AppShell>

@@ -14,7 +14,7 @@ export default async function NewTermPage({ params }: { params: Promise<{ org: s
 
   const supabase = await createServerSupabase();
   const count = { count: 'exact', head: true } as const;
-  const [term, organ, members, live, coming, tasks, polls, pending] = await Promise.all([
+  const [term, organ, members, live, coming, tasks, polls, pending, proposals] = await Promise.all([
     supabase.from('terms').select('label, starts_at, ends_at').eq('id', ctx.termId).single(),
     supabase.from('organs').select('total_seats').eq('id', ctx.organId).single(),
     supabase.from('mandates').select('id, role, profile:profiles(full_name, email)').eq('term_id', ctx.termId).eq('is_active', true),
@@ -23,9 +23,10 @@ export default async function NewTermPage({ params }: { params: Promise<{ org: s
     supabase.from('tasks').select('id', count).eq('term_id', ctx.termId).neq('status', 'done'),
     supabase.from('polls').select('id', count).eq('term_id', ctx.termId).is('closed_at', null),
     supabase.from('invitations').select('id', count).eq('term_id', ctx.termId).is('accepted_at', null),
+    supabase.from('proposals').select('id', count).eq('term_id', ctx.termId).in('status', ['open', 'submitted']),
   ]);
   // The admin decides on these numbers: a failed query must not read as zero.
-  const broken = [term, organ, members, live, coming, tasks, polls, pending].some((r) => r.error);
+  const broken = [term, organ, members, live, coming, tasks, polls, pending, proposals].some((r) => r.error);
 
   const people = ((members.data ?? []) as unknown as { id: string; role: Role; profile: { full_name: string | null; email: string } | null }[])
     .map((m): TermPerson => ({ id: m.id, role: m.role, name: m.profile?.full_name || m.profile?.email || '-' }))
@@ -45,7 +46,7 @@ export default async function NewTermPage({ params }: { params: Promise<{ org: s
       ) : (
         <NewTermForm slug={org} termId={ctx.termId} myMandateId={ctx.mandateId} current={term.data} seats={organ.data.total_seats} people={people}
           live={(live.data ?? []).map((s) => s.title as string)}
-          counts={{ coming: coming.count ?? 0, tasks: tasks.count ?? 0, polls: polls.count ?? 0, pending: pending.count ?? 0 }} />
+          counts={{ coming: coming.count ?? 0, tasks: tasks.count ?? 0, polls: polls.count ?? 0, pending: pending.count ?? 0, proposals: proposals.count ?? 0 }} />
       )}
     </div>
   );

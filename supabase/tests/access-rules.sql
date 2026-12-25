@@ -479,6 +479,109 @@ begin
 end $$;
 reset role;
 
+-- Proposals and amendments (migration 066). 1 chair, 2 author, 3 councillor, 5 KR, 6 someone from outside.
+do $$
+declare
+  a uuid; b uuid; c uuid; d uuid; z uuid; org uuid; org_an uuid; t1 uuid; mb uuid; mc uuid; nxt uuid; live uuid; it uuid; it2 uuid; am uuid; r record; px text; ax text;
+begin
+  select uid into a from cases where n = 1; select uid into b from cases where n = 2; select uid into c from cases where n = 3;
+  select uid into d from cases where n = 6; select uid into z from cases where n = 253;
+  insert into organizations (name, slug) values ('probe', 'probe-prop') returning id into org;
+  insert into organs (org_id, name, short_name, total_seats) values (org, 'probe', 'P', 2) returning id into org_an;
+  insert into terms (organ_id, label, starts_at, ends_at, is_active) values (org_an, 'T1', '2025-10-01', '2026-09-30', true) returning id into t1;
+  insert into mandates (term_id, profile_id, role) values (t1, a, 'chair');
+  insert into mandates (term_id, profile_id, role) values (t1, b, 'member') returning id into mb;
+  insert into mandates (term_id, profile_id, role) values (t1, c, 'member') returning id into mc;
+  insert into mandates (term_id, profile_id, role) values (t1, d, 'secretary');
+  insert into sessions (organ_id, term_id, title, scheduled_at, status) values (org_an, t1, 'next', now() + interval '9 days', 'scheduled') returning id into nxt;
+  insert into sessions (organ_id, term_id, title, scheduled_at, status, opened_at) values (org_an, t1, 'live', now(), 'in_progress', now()) returning id into live;
+  insert into agenda_items (session_id, position, title, item_type, description) values (live, 1, 'Budget', 'resolution', 'Rada daje 100 zł. Rada dziękuje.') returning id into it;
+  insert into agenda_items (session_id, position, title, item_type) values (live, 2, 'Talk', 'discussion') returning id into it2;
+  insert into attendance (session_id, mandate_id, status) values (live, mb, 'present'), (live, mc, 'present');
+  px := format('(select id from proposals where term_id=%L and title=''probe'')', t1);
+  ax := format('(select id from amendments where agenda_item_id=%L and no=%%s)', it);
+
+  for r in select * from (values
+    (401, 'proposal: author writes', 'ok', b, 'select save_proposal(''probe-prop'',null,''probe'',''text'',null)'),
+    (402, 'proposal: empty text', 'text_required', b, 'select save_proposal(''probe-prop'',null,''x'','' '',null)'),
+    (403, 'proposal: outsider writes', 'not_authorized', z, 'select save_proposal(''probe-prop'',null,''x'',''text'',null)'),
+    (404, 'proposal: a draft is hidden, also from the chair', 'rows=0', a, format('select 1 from proposals where term_id=%L', t1)),
+    (405, 'proposal: no direct write', 'permission denied', b, format('update proposals set status=''on_agenda'' where term_id=%L', t1)),
+    (406, 'proposal: someone else shows it', 'not_authorized', c, format('select move_proposal(p.id,''open'') from (select %s as id) p', '(select ''00000000-0000-4000-8000-000000000001''::uuid)')),
+    (407, 'proposal: author shows it', 'ok', b, format('select move_proposal(%s,''open'')', px)),
+    (408, 'proposal: councillor supports', 'ok', c, format('select support_proposal(%s,true)', px)),
+    (409, 'proposal: author doesn''t support', 'own_proposal', b, format('select support_proposal(%s,true)', px)),
+    (410, 'proposal: secretary has no vote, no support', 'not_authorized', d, format('select support_proposal(%s,true)', px)),
+    (411, 'proposal: outsider sees nothing', 'rows=0', z, format('select 1 from proposals where term_id=%L', t1)),
+    (412, 'proposal: outsider sees no supporters', 'rows=0', z, 'select 1 from proposal_supports'),
+    (413, 'proposal: councillor edits another''s', 'not_authorized', c, format('select save_proposal(''probe-prop'',%s,''probe'',''mine'',null)', px)),
+    (414, 'proposal: a new text', 'ok', b, format('select save_proposal(''probe-prop'',%s,''probe'',''text 2'',''why'')', px)),
+    (415, 'proposal: ... loses its support', 'rows=0', c, format('select 1 from proposal_supports where proposal_id=%s', px)),
+    (416, 'proposal: chair before it is sent', 'wrong_step', a, format('select proposal_to_agenda(%s,%L)', px, nxt)),
+    (417, 'proposal: author sends', 'ok', b, format('select move_proposal(%s,''submitted'')', px)),
+    (418, 'proposal: then it is fixed', 'wrong_step', b, format('select save_proposal(''probe-prop'',%s,''probe'',''text 3'',null)', px)),
+    (419, 'proposal: councillor to agenda', 'not_authorized', c, format('select proposal_to_agenda(%s,%L)', px, nxt)),
+    (420, 'proposal: councillor declines', 'not_authorized', c, format('select move_proposal(%s,''declined'',''x'')', px)),
+    (421, 'proposal: declined without a reason', 'answer_required', a, format('select move_proposal(%s,''declined'','' '')', px)),
+    (422, 'proposal: into a sitting under way', 'bad_sitting', a, format('select proposal_to_agenda(%s,%L)', px, live)),
+    (423, 'proposal: chair to agenda', 'ok', a, format('select proposal_to_agenda(%s,%L)', px, nxt)),
+    (424, 'proposal: ... the item has its text', 'ok', c, format('select 1 from agenda_items where session_id=%L and description=''text 2'' and item_type=''resolution''', nxt)),
+    (425, 'proposal: ... only once', 'wrong_step', a, format('select proposal_to_agenda(%s,%L)', px, nxt)),
+    (430, 'amendment: councillor', 'ok', b, format('select propose_amendment(%L,''100 zł'',''200 zł'',null)', it)),
+    (431, 'amendment: outsider', 'not_authorized', z, format('select propose_amendment(%L,''100 zł'',''200 zł'',null)', it)),
+    (432, 'amendment: a passage that stands twice', 'text_changed', b, format('select propose_amendment(%L,''Rada'',''Zarząd'',null)', it)),
+    (433, 'amendment: nothing changed', 'nothing_changed', b, format('select propose_amendment(%L,''100'',''100'',null)', it)),
+    (434, 'amendment: to a talk', 'too_late', b, format('select propose_amendment(%L,''a'',''b'',null)', it2)),
+    (435, 'amendment: second', 'ok', c, format('select propose_amendment(%L,'' Rada dziękuje.'','''',null)', it)),
+    (436, 'amendment: third, same place', 'ok', c, format('select propose_amendment(%L,''100 zł'',''50 zł'',null)', it)),
+    (437, 'amendment: outsider reads', 'rows=0', z, format('select 1 from amendments where agenda_item_id=%L', it)),
+    (438, 'amendment: no direct write', 'permission denied', b, 'update amendments set status=''accepted'''),
+    (439, 'amendment: the draft waits for them', 'amendments_first', a, format('insert into votes(session_id,agenda_item_id,title,status,vote_type,vote_kind) values(%L,%L,''x'',''open'',''open'',''motion'')', live, it)),
+    (440, 'amendment: councillor opens the vote', 'row-level security', b, format('select open_amendment_vote(%s,''open'')', format(ax, 1))),
+    (441, 'amendment: chair opens the vote', 'ok', a, format('select open_amendment_vote(%s,''open'')', format(ax, 1))),
+    (442, 'amendment: the question is the change', 'ok', b, format('select 1 from votes where amendment_id=%s and question=''Zamiast „100 zł” wpisać „200 zł”?'' and title=''Poprawka 1: Budget''', format(ax, 1))),
+    (443, 'amendment: not withdrawn during its vote', 'wrong_step', b, format('select drop_amendment(%s)', format(ax, 1))),
+    (444, 'amendment: vote 1', 'ok', b, format('select cast_ballot((select id from votes where amendment_id=%s),%L,''for'')', format(ax, 1), mb)),
+    (445, 'amendment: vote 2', 'ok', c, format('select cast_ballot((select id from votes where amendment_id=%s),%L,''for'')', format(ax, 1), mc)),
+    (446, 'amendment: chair ends it', 'ok', a, format('select tally_vote((select id from votes where amendment_id=%s))', format(ax, 1))),
+    (447, 'amendment: the text is changed', 'ok', c, format('select 1 from agenda_items where id=%L and description=''Rada daje 200 zł. Rada dziękuje.''', it)),
+    (448, 'amendment: ... marked', 'ok', c, format('select 1 from amendments where id=%s and status=''accepted'' and applied', format(ax, 1))),
+    (449, 'amendment: ... and no resolution of its own', 'rows=0', a, format('select 1 from resolutions where session_id=%L', live)),
+    (450, 'amendment: the third no longer fits', 'text_changed', a, format('select open_amendment_vote(%s,''open'')', format(ax, 3))),
+    (451, 'amendment: councillor drops another''s', 'not_authorized', b, format('select drop_amendment(%s)', format(ax, 3))),
+    (452, 'amendment: chair passes over it', 'ok', a, format('select drop_amendment(%s)', format(ax, 3))),
+    (453, 'amendment: author withdraws', 'ok', c, format('select drop_amendment(%s)', format(ax, 2))),
+    (454, 'amendment: now the draft', 'ok', a, format('insert into votes(session_id,agenda_item_id,title,status,vote_type,vote_kind) values(%L,%L,''x'',''open'',''open'',''motion'')', live, it)),
+    (455, 'amendment: too late', 'too_late', b, format('select propose_amendment(%L,''200 zł'',''300 zł'',null)', it)),
+    (456, 'draft: vote 1', 'ok', b, format('select cast_ballot((select id from votes where agenda_item_id=%L and amendment_id is null),%L,''for'')', it, mb)),
+    (457, 'draft: chair ends it', 'ok', a, format('select tally_vote((select id from votes where agenda_item_id=%L and amendment_id is null))', it)),
+    (458, 'draft: the resolution has the changed text', 'ok', a, format('select 1 from resolutions where session_id=%L and body like ''%%200 zł%%''', live)),
+    (459, 'topic: amendments', 'ok', b, format('select 1 where can_receive_topic(''amendments:'' || %L)', live)),
+    (460, 'topic: amendments, outsider', 'rows=0', z, format('select 1 where can_receive_topic(''amendments:'' || %L)', live)),
+    (461, 'summary: council', 'ok', c, format('select 1 where (term_summary(%L)->>''resolutions'')=''1'' and (term_summary(%L)->>''votes'')=''2''', t1, t1)),
+    (462, 'summary: outsider', 'ok', z, format('select 1 where term_summary(%L) is null', t1))
+  ) q(n, step, expected, uid, q) loop
+    insert into cases (n, step, expected, uid, q, aal) values (r.n, r.step, r.expected, r.uid, r.q, 'aal2');
+  end loop;
+end $$;
+
+set local role authenticated;
+do $$
+declare c record; g text; k int;
+begin
+  for c in select * from cases where n >= 401 order by n loop
+    perform set_config('request.jwt.claims', json_build_object('sub', c.uid, 'role', 'authenticated', 'aal', c.aal)::text, true);
+    begin
+      execute c.q;
+      get diagnostics k = row_count;
+      g := case when k = 1 then 'ok' else 'rows=' || k end;
+    exception when others then g := sqlerrm;
+    end;
+    insert into probe_out values (c.n, c.step, c.expected, g, position(c.expected in g) > 0);
+  end loop;
+end $$;
+reset role;
+
 insert into probe_out
 select 50, 'audit: exactly the two honest entries, no choice', 'ballot.cast {"vote_type": "open"}, vote.closed {}', g,
        g = 'ballot.cast {"vote_type": "open"}, vote.closed {}'

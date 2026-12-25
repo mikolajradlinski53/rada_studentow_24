@@ -1,5 +1,6 @@
 'use client';
 
+import { plural } from '@/lib/plural';
 import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { clsx } from 'clsx';
@@ -509,12 +510,6 @@ function EmptyState({ onAdd }: { onAdd: () => void }) {
       <button onClick={onAdd} className="press mt-4 h-10 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white">Dodaj radnych</button>
     </div>
   );
-}
-
-function plural(n: number, one: string, few: string, many: string) {
-  if (n === 1) return one;
-  const d = n % 10, t = n % 100;
-  return d >= 2 && d <= 4 && (t < 12 || t > 14) ? few : many;
 }
 
 function parseList(text: string): { rows: { email: string; fullName: string }[]; invalid: number } {

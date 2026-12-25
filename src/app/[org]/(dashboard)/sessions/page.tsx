@@ -2,7 +2,7 @@ import { createServerSupabase } from '@/lib/supabase/server';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { clsx } from 'clsx';
-import { BarChart3, CalendarPlus, ChevronRight, ListChecks, Megaphone, MapPin, Plus, Vote } from 'lucide-react';
+import { BarChart3, CalendarPlus, ChevronRight, ListChecks, Megaphone, MapPin, Plus, Vote, FilePen } from 'lucide-react';
 import { getOrgContext } from '@/lib/org';
 import { plDay, plLong, plMonthShort, plRelativeDay, plTime, plWeekdayShort } from '@/lib/dates';
 import type { Session, SessionStatus } from '@/types/database';
@@ -88,6 +88,10 @@ export default async function SessionsPage({ params }: { params: Promise<{ org: 
             <ListChecks className="h-3.5 w-3.5 text-indigo-300" /> Sprawy
           </Link>
         )}
+        <Link href={`/${org}/proposals`}
+          className="press inline-flex h-9 items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/60 px-3.5 text-[13px] font-medium text-zinc-200">
+          <FilePen className="h-3.5 w-3.5 text-indigo-300" /> Projekty
+        </Link>
         <Link href={`/${org}/polls`}
           className="press inline-flex h-9 items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/60 px-3.5 text-[13px] font-medium text-zinc-200">
           <Vote className="h-3.5 w-3.5 text-indigo-300" /> Ankiety

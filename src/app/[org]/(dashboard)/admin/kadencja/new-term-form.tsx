@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { clsx } from 'clsx';
 import { Check } from 'lucide-react';
@@ -31,7 +32,7 @@ export function NewTermForm({ slug, termId, myMandateId, current, seats, people,
   slug: string; termId: string; myMandateId: string;
   current: { label: string; starts_at: string; ends_at: string };
   seats: number; people: TermPerson[]; live: string[];
-  counts: { coming: number; tasks: number; polls: number; pending: number };
+  counts: { coming: number; tasks: number; polls: number; pending: number; proposals: number };
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -135,10 +136,12 @@ export function NewTermForm({ slug, termId, myMandateId, current, seats, people,
         <h2 className={heading}>Co się stanie</h2>
         <ul className="list-outside list-disc space-y-1.5 rounded-2xl border border-zinc-800 bg-zinc-900/50 py-4 pl-8 pr-4 text-[14px] leading-relaxed text-zinc-300">
           <li>Niezaznaczone osoby od razu stracą dostęp.</li>
+          <li>Przedtem możesz pobrać <Link href={`/${slug}/summary`} className="text-indigo-300 underline underline-offset-2">teczkę kadencji</Link> dla archiwum.</li>
           <li>Uchwały, protokoły i frekwencja zostaną do wglądu. Zaległe protokoły dokończy nowe prezydium.</li>
           {counts.coming > 0 && <li>Zaplanowane posiedzenia ({counts.coming}) przejdą dalej, a odpowiedzi „Będę / Nie będę” się wyzerują.</li>}
           {counts.tasks > 0 && <li>Niezałatwione sprawy ({counts.tasks}) przejdą dalej. Te po osobach, które odchodzą, zostaną bez przypisania.</li>}
           {counts.polls > 0 && <li>Otwarte ankiety ({counts.polls}) się zamkną.</li>}
+          {counts.proposals > 0 && <li>Projekty uchwał spoza porządku obrad ({counts.proposals}) przepadną. Będą tylko w teczce, jeśli ją teraz pobierzesz.</li>}
           {counts.pending > 0 && <li>Nieprzyjęte zaproszenia ({counts.pending}) przepadną.</li>}
         </ul>
       </section>

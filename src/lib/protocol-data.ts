@@ -40,7 +40,7 @@ export async function loadProtocolData(supabase: SupabaseClient, sessionId: stri
     supabase.from('agenda_items').select('id, position, title, item_type, started_at, ended_at')
       .eq('session_id', sessionId).eq('approval_status', 'approved').order('position'), // KR-approved agenda only (048)
     supabase.from('votes')
-      .select('id, agenda_item_id, floor_request_id, title, question, vote_type, vote_kind, seats, election_rule, secret_cast_count, deciding_vote, result, votes_for, votes_against, votes_abstain')
+      .select('id, agenda_item_id, floor_request_id, amendment:amendments(no, old_text, new_text), title, question, vote_type, vote_kind, seats, election_rule, secret_cast_count, deciding_vote, result, votes_for, votes_against, votes_abstain')
       .eq('session_id', sessionId).eq('status', 'closed').order('closed_at'),
     supabase.from('floor_requests')
       .select('id, kind, status, formal_type, minutes, called_at, mandate:mandates(profile:profiles(full_name))')
@@ -58,6 +58,14 @@ export async function loadProtocolData(supabase: SupabaseClient, sessionId: stri
       title: v.title, question: v.question, voteType: v.vote_type, voteKind: v.vote_kind, deciding: v.deciding_vote, result: v.result,
       forN: v.votes_for, against: v.votes_against, abstain: v.votes_abstain,
     };
+    // The whole change, also when it was too long for the question on the phones.
+    const amendment = v.amendment as unknown as { no: number; old_text: string; new_text: string } | null;
+    if (amendment) {
+      const line = (s: string) => s.trim().replace(/\s+/g, ' ');
+      entry.heading = `Poprawka ${amendment.no}`;
+      entry.question = amendment.new_text.trim()
+        ? `zamiast „${line(amendment.old_text)}” wpisać „${line(amendment.new_text)}”` : `wykreślić „${line(amendment.old_text)}”`;
+    }
     if (v.vote_kind === 'election') {
       const [candsRes, countsRes] = await Promise.all([
         supabase.from('vote_candidates').select('id, name, position').eq('vote_id', v.id).order('position'),

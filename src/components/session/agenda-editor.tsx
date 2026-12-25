@@ -10,6 +10,8 @@ import type { AgendaItem, AgendaItemType, VoteType } from '@/types/database';
 import { AgendaMaterials } from './agenda-materials';
 import { AgendaComments } from './agenda-comments';
 import { SimilarResolutions } from './similar-resolutions';
+import { ItemAmendments } from './amendments';
+import { useAmendments } from '@/lib/use-amendments';
 
 const ITEM_TYPE_LABELS: Record<AgendaItemType, string> = {
   procedural: 'Proceduralne',
@@ -45,13 +47,22 @@ interface AgendaEditorProps {
   myMandateId?: string;
   /** Komisja Rewizyjna member: approves / rejects pending items (migration 048). */
   canReview?: boolean;
+  /** Before or during the sitting: drafts can be amended (migration 066). */
+  canAmend?: boolean;
   /** A subset of the agenda (KR review list): number items by their real position. */
   numberFromPosition?: boolean;
 }
 
-export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMaterials = canEdit, canEditVoting = canEdit, orgId, myMandateId, canReview = false, numberFromPosition = false }: AgendaEditorProps) {
+export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMaterials = canEdit, canEditVoting = canEdit, orgId, myMandateId, canReview = false, canAmend = false, numberFromPosition = false }: AgendaEditorProps) {
   const [items, setItems] = useState<AgendaItem[]>(initialItems);
   const [reviewing, setReviewing] = useState<string | null>(null);
+
+  // An adopted amendment changes the draft: take the new text over.
+  const loadTexts = async () => {
+    const { data } = await createClient().from('agenda_items').select('id, description').eq('session_id', sessionId);
+    if (data) setItems((cur) => cur.map((i) => ({ ...i, description: data.find((d) => d.id === i.id)?.description ?? null })));
+  };
+  const { amendments, reload } = useAmendments(sessionId, () => { void loadTexts(); });
 
   // The DB decides the approval state (a new or changed item waits for the KR);
   // take the saved row back and tell the KR when it needs their review.
@@ -129,9 +140,13 @@ export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMateri
   const setDraft = async (item: AgendaItem, text: string) => {
     const description = text.trim() || null;
     if (description === (item.description ?? null)) return;
-    const { data, error } = await createClient().from('agenda_items').update({ description }).eq('id', item.id).select().single();
+    const { data, error } = await createClient().from('agenda_items').update({ description }).eq('id', item.id)
+      .filter('description', item.description === null ? 'is' : 'eq', item.description).select().maybeSingle();
     if (failed(error, 'Nie udało się zapisać projektu.')) return;
-    if (data) applyRow(data);
+    if (data) { applyRow(data); return; }
+    // Somebody else, or an adopted amendment, was first: never write over that.
+    alert('Tekst projektu zmienił się w tym czasie. Pokazujemy aktualny, wprowadź swoją zmianę jeszcze raz.');
+    await loadTexts();
   };
 
   const handleRemove = async (item: AgendaItem) => {
@@ -204,13 +219,15 @@ export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMateri
               <>
                 <VoteTypePicker value={item.vote_type ?? null} onChange={(v) => setVoteType(item, v)} />
                 <QuestionEditor value={item.vote_question ?? ''} onSave={(q) => setQuestion(item, q)} />
-                <DraftEditor value={item.description ?? ''} opinion={item.item_type === 'opinion'} onSave={(t) => setDraft(item, t)} />
+                <DraftEditor key={item.description ?? ''} value={item.description ?? ''} opinion={item.item_type === 'opinion'} onSave={(t) => setDraft(item, t)} />
               </>
             ) : item.vote_type ? (
               <span className="ml-1.5 mt-1.5 inline-block rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] font-medium text-zinc-300">
                 {item.vote_type === 'secret' ? 'Głosowanie tajne' : 'Głosowanie jawne'}
               </span>
             ) : null)}
+            <ItemAmendments item={item} text={item.description} amendments={amendments} myMandateId={myMandateId}
+              canManage={canManageMaterials} open={canAmend} onChanged={() => void reload()} />
             <AgendaMaterials itemId={item.id} sessionId={sessionId} orgId={orgId}
               canEdit={canManageMaterials} initial={item.attachments ?? []} />
             <AgendaComments itemId={item.id} myMandateId={myMandateId} canModerate={canManageMaterials} />

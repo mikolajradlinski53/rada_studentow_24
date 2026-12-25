@@ -5,6 +5,8 @@ import type { AttendanceStatus } from '@/types/database';
 
 export interface ProtocolVote {
   title: string;
+  /** Said instead of "Głosowanie": "Poprawka 2". */
+  heading?: string;
   voteType: string;
   question?: string | null;
   /** 'opinion' prints as opinia pozytywna / negatywna; deciding = chair's casting vote on a tie. */
@@ -62,6 +64,7 @@ function fmt(iso: string | null, pattern: string): string {
 /** "Za: 2 · Przeciw: 1 · Wstrzymujące się: 1 → PRZYJĘTO" + named lists, or candidates for an election. */
 export function voteLines(v: ProtocolVote, heading?: string): string[] {
   const L: string[] = [];
+  heading ??= v.heading;
   if (v.election) {
     const e = v.election;
     L.push(`**${heading ?? 'Wybory'}** (tajne, ${e.seats === 1 ? '1 miejsce' : `miejsc: ${e.seats}`}, ${e.rule}), oddano głosów: ${e.cast}`);

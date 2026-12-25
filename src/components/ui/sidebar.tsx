@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { clsx } from 'clsx';
-import { BarChart3, CalendarDays, ClipboardCheck, FileText, ListChecks, Megaphone, ShieldCheck, Settings, UserRound, Vote } from 'lucide-react';
+import { BarChart3, CalendarDays, ClipboardCheck, FilePen, FileText, ListChecks, Megaphone, ShieldCheck, Settings, UserRound, Vote } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { signOutDevice } from '@/lib/push-client';
 import { subscribeTopic } from '@/lib/realtime';
@@ -30,6 +30,7 @@ const NAV_ITEMS: NavItem[] = [
   { module: 'sessions', path: 'sessions', label: 'Posiedzenia', short: 'Posiedzenia', icon: CalendarDays, roles: null },
   { module: 'resolutions', path: 'resolutions', label: 'Uchwały', short: 'Uchwały', icon: FileText, roles: null },
   { module: 'sessions', path: 'tasks', label: 'Sprawy', short: 'Sprawy', icon: ListChecks, roles: null, desktopOnlyFor: ['admin', 'auditor'] },
+  { module: 'sessions', path: 'proposals', label: 'Projekty', short: 'Projekty', icon: FilePen, roles: null, desktopOnly: true },
   { module: 'sessions', path: 'polls', label: 'Ankiety', short: 'Ankiety', icon: Vote, roles: null, desktopOnly: true },
   { module: 'sessions', path: 'stats', label: 'Frekwencja', short: 'Frekwencja', icon: BarChart3, roles: null, desktopOnly: true },
   { module: null, path: 'petitions', label: 'Petycje', short: 'Petycje', icon: Megaphone, roles: ['admin', 'chair'], desktopOnly: true, optional: true },

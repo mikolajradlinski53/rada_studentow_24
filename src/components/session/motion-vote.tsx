@@ -77,7 +77,7 @@ export function MotionVoteCard({
           <div className="mb-1.5 text-[12px] text-zinc-500">Zagłosowali:</div>
           <div className="flex flex-wrap gap-1.5">
             {voterIds.map((id) => (
-              <span key={id} className="inline-flex items-center gap-1 rounded-full bg-zinc-800 px-2.5 py-1 text-[13px] text-zinc-300">
+              <span key={id} className="pop inline-flex items-center gap-1 rounded-full bg-zinc-800 px-2.5 py-1 text-[13px] text-zinc-300">
                 <Check className="h-3 w-3 text-indigo-300" strokeWidth={3} /> {nameByMandate.get(id) ?? '-'}
               </span>
             ))}
@@ -122,7 +122,7 @@ export function MotionVoteCard({
 
       {myBallot && (
         <div className="mt-4 flex items-center justify-center gap-2 rounded-lg bg-indigo-950/40 py-3 text-sm text-indigo-200">
-          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-indigo-500 text-[11px] text-white">✓</span>
+          <span className="pop flex h-5 w-5 items-center justify-center rounded-full bg-indigo-500 text-[11px] text-white">✓</span>
           Głos oddany
           {vote.vote_type === 'open' && (
             <span className="text-zinc-400">({CHOICE_LABEL[myBallot].toLowerCase()})</span>

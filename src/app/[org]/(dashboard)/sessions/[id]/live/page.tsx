@@ -13,6 +13,8 @@ import { Transmission } from '@/components/session/transmission';
 import { MotionVoteCard } from '@/components/session/motion-vote';
 import { AgendaMaterials } from '@/components/session/agenda-materials';
 import { PendingVoters } from '@/components/session/pending-voters';
+import { ItemAmendments } from '@/components/session/amendments';
+import { useAmendments, type Amendment } from '@/lib/use-amendments';
 import { AgendaComments } from '@/components/session/agenda-comments';
 import { NotificationNudge } from '@/components/pwa/notification-toggle';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -39,6 +41,7 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
     loading, offline, session, agendaItems, attendance, activeVote, closedVotes, openVoterIds,
     myMandate, myBallot, quorum, presentCount, roster, candidates, floorRequests, isPlatformAdmin, refetch, markMyBallot,
   } = useLiveSession(sessionId);
+  const { amendments, reload: reloadAmendments } = useAmendments(sessionId, () => void refetch());
   // One action at a time: a second tap on slow wi-fi must not send it twice.
   const [busy, setBusy] = useState(false);
   const once = (action: () => Promise<void>) => async () => {
@@ -126,7 +129,7 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
 
   const openVote = async (item: AgendaItem, voteType: VoteType, kind: 'motion' | 'opinion' = 'motion') => {
     // A second vote on the same item is legitimate only as a deliberate re-vote.
-    if (closedVotes.some((v) => v.agenda_item_id === item.id)
+    if (closedVotes.some((v) => v.agenda_item_id === item.id && !v.amendment_id && !v.floor_request_id)
       && !confirm('Ten punkt był już głosowany. Otworzyć ponowne głosowanie (reasumpcja)?')) return;
     const { data: created, error } = await supabase.from('votes').insert({
       session_id: sessionId,
@@ -139,12 +142,23 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
       opened_at: new Date().toISOString(),
     }).select('id').single();
     if (failed(error, error?.message?.includes('vote_type_mismatch') ? 'Ten punkt ma ustalony inny rodzaj głosowania (jawne/tajne).'
-      : error?.message?.includes('votes_one_open') ? 'Trwa już inne głosowanie.' : 'Nie udało się otworzyć głosowania.')) return;
+      : error?.message?.includes('amendments_first') ? 'Najpierw rozstrzygnij zgłoszone poprawki do tego punktu.'
+      : error?.message?.includes('votes_one_open') ? 'Trwa już inne głosowanie.' : 'Nie udało się otworzyć głosowania.')) { void reloadAmendments(); return; }
     if (item.status !== 'in_progress') await setItemStatus(item, 'in_progress');
     if (created) {
       await supabase.rpc('log_audit', { p_action: 'vote.opened', p_target_type: 'vote', p_target_id: created.id, p_metadata: { vote_type: voteType } });
       broadcastPush('vote_opened', created.id);
     }
+    void refetch();
+  };
+
+  const openAmendmentVote = async (item: AgendaItem, a: Amendment, type: VoteType) => {
+    const { data: voteId, error } = await supabase.rpc('open_amendment_vote', { p_id: a.id, p_type: type });
+    if (failed(error, error?.message?.includes('text_changed') ? 'Ten fragment projektu już się zmienił. Pomiń tę poprawkę albo zgłoś nową.'
+      : error?.message?.includes('votes_one_open') ? 'Trwa już inne głosowanie.'
+      : error?.message?.includes('wrong_step') ? 'Ta poprawka jest już rozstrzygnięta.' : 'Nie udało się otworzyć głosowania.')) { void reloadAmendments(); return; }
+    if (item.status !== 'in_progress') await setItemStatus(item, 'in_progress');
+    broadcastPush('vote_opened', voteId as string);
     void refetch();
   };
 
@@ -468,7 +482,9 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
                     Zakończ punkt
                   </button>
                 )}
-                {isChair && live && !activeVote && item.status !== 'completed' && (item.approval_status ?? 'approved') === 'approved' && (item.item_type === 'resolution' || item.item_type === 'opinion') && (
+                {isChair && live && !activeVote && item.status !== 'completed' && (item.approval_status ?? 'approved') === 'approved' && (item.item_type === 'resolution' || item.item_type === 'opinion') && (amendments.some((a) => a.agenda_item_id === item.id && a.status === 'proposed') ? (
+                  <span className="pl-7 text-[13px] text-amber-300 sm:pl-0">Najpierw poprawki</span>
+                ) : (
                   // Open/secret announced on the agenda -> only that button (migration 037).
                   <div className="flex gap-1.5 pl-7 sm:pl-0">
                     {(['open', 'secret'] as const).filter((t) => !item.vote_type || item.vote_type === t).map((t) => {
@@ -483,13 +499,17 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
                       );
                     })}
                   </div>
-                )}
+                ))}
                 {isChair && live && !activeVote && item.status !== 'completed' && (item.approval_status ?? 'approved') === 'approved' && item.item_type === 'election' && (
                   <ElectionOpener sessionId={sessionId} item={item}
                     onOpened={() => { if (item.status !== 'in_progress') void setItemStatus(item, 'in_progress'); }} />
                 )}
               </div>
               <div className="pl-7">
+                <ItemAmendments item={item} text={item.description} amendments={amendments} votes={activeVote ? [activeVote, ...closedVotes] : closedVotes}
+                  myMandateId={myMandate?.id} canManage={isChair} open={live} showText
+                  onOpenVote={isChair && live && !activeVote && !busy && item.status !== 'completed' ? (a, t) => void once(() => openAmendmentVote(item, a, t))() : undefined}
+                  onChanged={() => void reloadAmendments()} />
                 <AgendaMaterials itemId={item.id} sessionId={sessionId} canEdit={false} />
                 <AgendaComments itemId={item.id} myMandateId={myMandate?.id} canModerate={isChair} />
               </div>
@@ -520,7 +540,8 @@ function VoteResults({ votes, runoff }: { votes: Vote[]; runoff?: { sessionId: s
         </div>
       ) : (
         <div key={v.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs pl-7">
-          <span className={clsx('rounded-full px-2 py-0.5 font-medium', RESULT_TONE[v.result ?? 'rejected'])}>
+          {v.amendment_id && <span className="text-zinc-300">{v.title.split(':')[0]}</span>}
+          <span className={clsx('pop rounded-full px-2 py-0.5 font-medium', RESULT_TONE[v.result ?? 'rejected'])}>
             {resultLabel(v)}
           </span>
           <span className="text-zinc-500">

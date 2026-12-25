@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { clsx } from 'clsx';
-import { BarChart3, ChevronLeft } from 'lucide-react';
+import { BarChart3, ChevronLeft, Sparkles } from 'lucide-react';
 import { getOrgContext } from '@/lib/org';
 import { loadTerms } from '@/lib/terms';
 import { TermPicker } from '@/components/ui/term-picker';
@@ -47,8 +47,16 @@ export default async function StatsPage({
         className="press -ml-2 mb-3 inline-flex h-9 items-center gap-0.5 rounded-xl pl-1 pr-3 text-[15px] text-indigo-300 hover:bg-zinc-800/40">
         <ChevronLeft className="h-5 w-5" /> Posiedzenia
       </Link>
-      <h1 className="text-[22px] font-semibold tracking-tight text-zinc-50">Frekwencja</h1>
-      <p className="mt-1 text-sm text-zinc-500">{ctx.organShortName} w {term.is_active ? 'bieżącej kadencji' : `kadencji ${term.label}`}</p>
+      <div className="flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-[22px] font-semibold tracking-tight text-zinc-50">Frekwencja</h1>
+          <p className="mt-1 text-sm text-zinc-500">{ctx.organShortName} w {term.is_active ? 'bieżącej kadencji' : `kadencji ${term.label}`}</p>
+        </div>
+        <Link href={term.is_active ? `/${org}/summary` : `/${org}/summary?kadencja=${term.id}`}
+          className="press flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-zinc-700 px-3.5 text-sm font-medium text-zinc-200 hover:border-zinc-500">
+          <Sparkles className="h-4 w-4" /> Podsumowanie
+        </Link>
+      </div>
       <div className="mt-4 empty:hidden"><TermPicker path={`/${org}/stats`} terms={terms} current={term.id} /></div>
 
       <div className="mt-6 grid grid-cols-3 gap-2.5">
@@ -80,7 +88,7 @@ export default async function StatsPage({
                     </span>
                   </div>
                   <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-zinc-800" aria-hidden>
-                    <div className={clsx('h-full rounded-full', att !== null && att >= 75 ? 'bg-emerald-500' : att !== null && att >= 50 ? 'bg-amber-500' : 'bg-red-500')}
+                    <div className={clsx('grow-x h-full rounded-full', att !== null && att >= 75 ? 'bg-emerald-500' : att !== null && att >= 50 ? 'bg-amber-500' : 'bg-red-500')}
                       style={{ width: `${att ?? 0}%` }} />
                   </div>
                   <div className="mt-1.5 flex flex-wrap gap-x-4 text-[12px] tabular-nums text-zinc-500">

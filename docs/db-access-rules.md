@@ -107,6 +107,14 @@ nie przepuści (albo odwrotnie: baza przepuści, czego UI nie pokazuje).
    składa się lista w protokołach i frekwencja. Reguła, która sprawdza `mandates`
    bezpośrednio, musi więc sprawdzić też `terms.is_active`.
 
+14. **Projekty i poprawki zapisują tylko funkcje (migracja 066).** Tabele `proposals`,
+   `proposal_supports` i `amendments` mają dla `authenticated` samo `SELECT`. Szkic projektu widzi
+   tylko autor, także prezydium go nie widzi. Zmiana tekstu kasuje poparcie. Zgłoszona poprawka
+   blokuje głosowanie nad punktem (`amendments_first`), a głosowanie nad poprawką ma
+   `votes.amendment_id`: nie tworzy uchwały, a po ogłoszeniu wyniku trigger sam zmienia
+   `agenda_items.description`. Każde nowe miejsce, które liczy „głosowania nad punktem”,
+   musi pomijać `amendment_id`. „Czyj mandat” sprawdza `my_mandate(term_id)`.
+
 ## Jak sprawdzić nową regułę
 
 Stałe testy: `npm run db:test` ([access-rules.sql](../supabase/tests/access-rules.sql)).

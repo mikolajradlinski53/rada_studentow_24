@@ -223,6 +223,8 @@ export interface Vote {
   ballots?: Ballot[];
   /** Procedural vote on a formal motion (migration 018). */
   floor_request_id?: string | null;
+  /** Vote on an amendment to the item's draft (migration 066). */
+  amendment_id?: string | null;
   /** Deadline of a circular vote (migration 025). */
   closes_at?: string | null;
 }

@@ -24,10 +24,42 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
     transition-property: opacity, background-color, border-color, color !important;
   }
+}
+
+/* Small moments of motion: CSS only, each plays once, only transform / opacity /
+   background. `backwards` lets go of the element afterwards, so nothing it holds
+   (sheets, sticky bars) is affected. Switched off above for reduced motion. */
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes pop { 0% { transform: scale(0.6); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } }
+@keyframes grow-x { from { transform: scaleX(0); } }
+@keyframes diff-mark { from { background-size: 0% 100%; } }
+@utility rise { animation: rise 320ms var(--ease-out) backwards; }
+@utility pop { animation: pop 380ms var(--ease-out) backwards; }
+@utility grow-x { transform-origin: left; animation: grow-x 700ms var(--ease-out) backwards; }
+/* A list comes in one after another; from the sixth on together, nobody waits. */
+@utility rise-list {
+  & > * { animation: rise 320ms var(--ease-out) backwards; }
+  & > :nth-child(2) { animation-delay: 40ms; }
+  & > :nth-child(3) { animation-delay: 80ms; }
+  & > :nth-child(4) { animation-delay: 120ms; }
+  & > :nth-child(5) { animation-delay: 160ms; }
+  & > :nth-child(n + 6) { animation-delay: 200ms; }
+}
+/* The pen crosses the old words out, then the marker runs over the new ones. */
+.diff-del, .diff-add { background-repeat: no-repeat; background-size: 100% 100%; -webkit-box-decoration-break: slice; box-decoration-break: slice; }
+.diff-del {
+  text-decoration: none;
+  background-image: linear-gradient(transparent calc(50% - 0.75px), currentColor calc(50% - 0.75px), currentColor calc(50% + 0.75px), transparent calc(50% + 0.75px));
+  animation: diff-mark 420ms var(--ease-out) backwards;
+}
+.diff-add {
+  background-image: linear-gradient(color-mix(in oklab, var(--color-emerald-500) 26%, transparent) 0 0);
+  animation: diff-mark 420ms var(--ease-out) 260ms backwards;
 }
 
 html, body {

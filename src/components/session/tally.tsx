@@ -64,7 +64,7 @@ export function TallyBar({
       </div>
       <div className={clsx('mt-1 w-full overflow-hidden rounded-full bg-zinc-800', lg ? 'h-3' : 'h-1.5')}>
         <div
-          className={clsx('h-full rounded-full transition-all duration-500 ease-out', TONE_BAR[tone])}
+          className={clsx('grow-x h-full rounded-full transition-[width] duration-500 ease-out', TONE_BAR[tone])}
           style={{ width: `${pct}%` }}
         />
       </div>
