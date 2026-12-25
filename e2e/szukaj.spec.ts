@@ -36,7 +36,7 @@ test('czy już to uchwalaliśmy', async ({ browser, baseURL }) => {
     await chair.getByRole('searchbox').fill('namiot');
     await chair.getByRole('searchbox').press('Enter');
     await expect(chair.getByText('zakupu namiotów na piknik')).toBeVisible();
-    await expect(chair.getByText('poprzednia kadencja')).toBeVisible();
+    await expect(chair.getByText('kadencja 2025-2026')).toBeVisible();
     await expect(chair.getByText('przyjęcia budżetu Juwenaliów')).toHaveCount(0);
     await chair.screenshot({ path: test.info().outputPath('01-szukaj.png') });
   });

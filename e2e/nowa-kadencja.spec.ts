@@ -48,7 +48,9 @@ test('nowa kadencja', async ({ browser, baseURL }) => {
   ]);
 
   await test.step('Radny nie ma tej strony, a w trakcie posiedzenia nie ma jej i admin', async () => {
-    expect((await alaPhone.goto(`/${SLUG}/admin/kadencja`))?.status()).toBe(404);
+    await alaPhone.goto(`/${SLUG}/admin/kadencja`); // streamed, so the status is 200
+    await expect(alaPhone.getByRole('heading', { name: 'Nie ma takiej strony' })).toBeVisible();
+    await expect(alaPhone.getByRole('heading', { name: 'Nowa kadencja' })).toHaveCount(0);
     await admin.goto(`/${SLUG}/admin?tab=organizacja`);
     await admin.getByRole('link', { name: 'Zacznij nową kadencję' }).click();
     await expect(admin.getByText('Jeszcze trwa')).toBeVisible();
@@ -83,7 +85,8 @@ test('nowa kadencja', async ({ browser, baseURL }) => {
   });
 
   await test.step('Kto nie przeszedł, nie ma już dostępu', async () => {
-    expect((await bartekPhone.goto(`/${SLUG}/sessions/${past}`))?.status()).toBe(404);
+    await bartekPhone.goto(`/${SLUG}/sessions/${past}`);
+    await expect(bartekPhone.getByRole('heading', { name: 'Nie ma takiej strony' })).toBeVisible();
     await bartekPhone.goto('/');
     await bartekPhone.waitForURL('**/brak-dostepu');
   });
