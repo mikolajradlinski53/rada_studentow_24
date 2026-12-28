@@ -4,8 +4,9 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { clsx } from 'clsx';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, FileText, Paperclip, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { MAX_MATERIAL_BYTES, uploadMaterial } from '@/lib/materials';
 import { broadcastPush } from '@/lib/push-client';
 import { SimilarResolutions } from '@/components/session/similar-resolutions';
 
@@ -29,8 +30,30 @@ export default function NewCircularVotePage() {
   const [body, setBody] = useState('');
   const [secret, setSecret] = useState(false);
   const [closesAt, setClosesAt] = useState(() => localIn(48));
+  const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const pick = (list: File[]) => {
+    const big = list.find((f) => f.size > MAX_MATERIAL_BYTES);
+    setError(big ? `„${big.name}” ma ponad 50 MB.` : null);
+    setFiles((cur) => [...cur, ...list.filter((f) => f.size <= MAX_MATERIAL_BYTES)]);
+  };
+
+  /** Names of the files that could not be attached. */
+  const attach = async (sessionId: string) => {
+    if (!files.length) return [];
+    const { data } = await createClient().from('agenda_items')
+      .select('id, session:sessions(organ:organs(org_id))').eq('session_id', sessionId).limit(1).maybeSingle();
+    const item = data as unknown as { id: string; session: { organ: { org_id: string } } } | null;
+    const missing: string[] = [];
+    for (const f of files) {
+      const done = item && await uploadMaterial(f, { orgId: item.session.organ.org_id, sessionId, itemId: item.id })
+        .catch(() => null);
+      if (!done?.row) missing.push(f.name);
+    }
+    return missing;
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,7 +71,10 @@ export default function NewCircularVotePage() {
       setError(failure?.message.includes('not_authorized') ? 'Brak aktywnej kadencji albo uprawnień do jej prowadzenia.' : 'Nie udało się utworzyć głosowania. Spróbuj ponownie.');
       return;
     }
+    // Files first: the notification should lead to a page that already has them.
+    const missing = await attach(made.session);
     broadcastPush('vote_opened', made.vote);
+    if (missing.length) alert(`Głosowanie jest otwarte, ale bez załącznika: ${missing.join(', ')}. Dodaj go teraz na stronie głosowania.`);
     router.push(`/${org}/circular/${made.session}`);
   };
 
@@ -72,7 +98,30 @@ export default function NewCircularVotePage() {
           <label htmlFor="c-body" className={label}>Projekt uchwały / uzasadnienie <span className="font-normal text-zinc-600">(opcjonalnie)</span></label>
           <textarea id="c-body" rows={6} value={body} onChange={(e) => setBody(e.target.value)}
             className="w-full rounded-xl border border-zinc-700 bg-zinc-800/80 px-4 py-3 text-[16px] leading-relaxed text-zinc-100 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30" />
-          <p className="mt-1.5 px-1 text-[12px] text-zinc-500">Załączniki (PDF itp.) dodasz na stronie głosowania zaraz po utworzeniu.</p>
+        </div>
+
+        <div>
+          <div className={label}>Załączniki <span className="font-normal text-zinc-600">(opcjonalnie)</span></div>
+          {files.length > 0 && (
+            <ul className="mb-2 space-y-1.5">
+              {files.map((f, i) => (
+                <li key={`${f.name}-${i}`} className="flex items-center gap-2.5 rounded-xl bg-zinc-800/50 pl-3 ring-1 ring-zinc-800">
+                  <FileText className="h-4 w-4 shrink-0 text-indigo-300" />
+                  <span className="min-w-0 flex-1 truncate text-[14px] text-zinc-200">{f.name}</span>
+                  <button type="button" disabled={busy} onClick={() => setFiles((cur) => cur.filter((_, n) => n !== i))} aria-label={`Usuń ${f.name}`}
+                    className="press flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-zinc-500 hover:text-red-400">
+                    <X className="h-4 w-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <label className="press flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-700 text-[15px] font-medium text-indigo-300 focus-within:ring-2 focus-within:ring-indigo-500/40 hover:border-zinc-500">
+            <Paperclip className="h-4 w-4" /> Dodaj plik
+            <input type="file" multiple disabled={busy} className="sr-only"
+              onChange={(e) => { const picked = Array.from(e.target.files ?? []); e.target.value = ''; pick(picked); }} />
+          </label>
+          <p className="mt-1.5 px-1 text-[12px] text-zinc-500">Radni dostaną powiadomienie, gdy pliki będą już wgrane.</p>
         </div>
 
         <div>

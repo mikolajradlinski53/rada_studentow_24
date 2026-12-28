@@ -14,13 +14,18 @@ test('głosowania obiegowe', async ({ browser, baseURL }) => {
   await Promise.all(([[chair, council.chair], [ala, council.councillors[0]], [bartek, council.councillors[1]]] as const)
     .map(async ([page, account]) => { await signIn(page, account); await page.waitForURL(`**/${SLUG}/sessions`); }));
 
-  const open = async (title: string, secret: boolean) => {
+  const open = async (title: string, secret: boolean, file?: string) => {
     await chair.goto(`/${SLUG}/circular/new`);
     await expect(async () => { // typing before hydration is lost
       await chair.getByLabel('W sprawie').fill(title);
       await expect(chair.getByRole('button', { name: 'Otwórz głosowanie' })).toBeEnabled({ timeout: 1000 });
     }).toPass();
     await chair.locator('#c-body').fill(`Rada przyjmuje: ${title}.`);
+    if (file) {
+      await chair.locator('input[type=file]').setInputFiles({ name: file, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 probny protokol') });
+      await expect(chair.getByText(file)).toBeVisible();
+      await chair.screenshot({ path: test.info().outputPath('00-formularz.png'), fullPage: true });
+    }
     if (secret) await chair.getByRole('radio', { name: 'Tajne' }).click();
     await chair.getByRole('button', { name: 'Otwórz głosowanie' }).click();
     await chair.waitForURL(/\/circular\/[0-9a-f-]{36}$/);
@@ -32,10 +37,15 @@ test('głosowania obiegowe', async ({ browser, baseURL }) => {
   };
 
   await test.step('Jawne: radni głosują zdalnie, przewodnicząca kończy przed terminem', async () => {
-    const id = await open('zakupu namiotu', false);
+    const id = await open('zakupu namiotu', false, 'Protokół z posiedzenia.pdf');
     await ala.goto(`/${SLUG}/sessions`);
     await ala.locator(`a[href$="/circular/${id}"]`).first().click();
     await expect(ala.getByText('Rada przyjmuje: zakupu namiotu.')).toBeVisible();
+    // The file added in the form opens on a councillor's phone.
+    const file = ala.getByRole('link', { name: /Protokół z posiedzenia\.pdf/ });
+    await expect(file).toHaveAttribute('href', /^http/);
+    const opened = await ala.request.get((await file.getAttribute('href'))!);
+    expect(await opened.text()).toBe('%PDF-1.4 probny protokol');
     await pick(ala, 'ZA');
     await expect(ala.getByText('Głos oddany')).toBeVisible();
     await ala.screenshot({ path: test.info().outputPath('01-telefon.png'), fullPage: true });

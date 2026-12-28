@@ -4,10 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { File, FileImage, FileSpreadsheet, FileText, Loader2, Paperclip, Presentation, Trash2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { MATERIALS_BUCKET as BUCKET, uploadMaterial } from '@/lib/materials';
 import type { AgendaAttachment } from '@/types/database';
-
-const BUCKET = 'materials';
-const MAX_BYTES = 50 * 1024 * 1024; // matches the bucket limit (migration 017)
 
 function iconFor(type: string | null, name: string) {
   const t = (type ?? '').toLowerCase();
@@ -23,12 +21,6 @@ function humanSize(bytes: number | null) {
   if (!bytes) return '';
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
-}
-
-/** Storage keys allow only a safe ASCII subset; the real name lives in the DB row. */
-function safeKey(name: string) {
-  return name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/Ł/g, 'L')
-    .replace(/[^\w.\-]+/g, '_').replace(/_+/g, '_').slice(-120);
 }
 
 /**
@@ -74,26 +66,11 @@ export function AgendaMaterials({
   const upload = async (list: File[]) => {
     if (!orgId || !list.length) return;
     setError(null);
-    const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
     for (const file of list) {
-      if (file.size > MAX_BYTES) { setError(`„${file.name}” ma ponad 50 MB.`); continue; }
       setUploading(file.name);
-      const path = `${orgId}/${sessionId}/${itemId}/${crypto.randomUUID().slice(0, 8)}-${safeKey(file.name)}`;
-      const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, file, {
-        contentType: file.type || undefined, upsert: false,
-      });
-      if (upErr) { setError(`Nie udało się wgrać „${file.name}”.`); continue; }
-      const { data: row, error: rowErr } = await supabase.from('agenda_attachments').insert({
-        agenda_item_id: itemId, file_name: file.name, file_url: path,
-        file_type: file.type || null, file_size: file.size, uploaded_by: user?.id ?? null,
-      }).select().single();
-      if (rowErr || !row) {
-        await supabase.storage.from(BUCKET).remove([path]);
-        setError(`Nie udało się zapisać „${file.name}”.`);
-        continue;
-      }
-      setFiles((cur) => [...cur, row as AgendaAttachment]);
+      const { row, error: problem } = await uploadMaterial(file, { orgId, sessionId, itemId });
+      if (row) setFiles((cur) => [...cur, row]);
+      else setError(problem);
     }
     setUploading(null);
   };

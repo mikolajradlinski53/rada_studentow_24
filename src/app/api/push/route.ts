@@ -14,7 +14,7 @@ export const runtime = 'nodejs';
 type PushEvent = 'vote_opened' | 'session_opened' | 'session_changed' | 'session_cancelled' | 'poll_opened' | 'agenda_review' | 'agenda_reviewed' | 'rsvp_nudge';
 const EVENTS: PushEvent[] = ['vote_opened', 'session_opened', 'session_changed', 'session_cancelled', 'poll_opened', 'agenda_review', 'agenda_reviewed', 'rsvp_nudge'];
 
-type Payload = PushPayload;
+type Payload = PushPayload & { ttl?: number };
 
 export async function POST(request: Request) {
   if (!pushConfigured()) {
@@ -45,8 +45,8 @@ export async function POST(request: Request) {
   const { sent, failed, gone } = await sendPush(
     subs.map((s) => ({ endpoint: s.sub_endpoint, p256dh: s.sub_p256dh, auth: s.sub_auth })),
     payload,
-    // A vote is only actionable for a few minutes - no point delivering it later.
-    event === 'vote_opened' ? 600 : event === 'session_changed' || event === 'session_cancelled' || event === 'rsvp_nudge' ? 24 * 3600 : 3600
+    // A vote in the room is only actionable for a few minutes; one by circulation until its deadline.
+    event === 'vote_opened' ? payload.ttl ?? 600 : event === 'session_changed' || event === 'session_cancelled' || event === 'rsvp_nudge' ? 24 * 3600 : 3600
   );
   // 404/410 = the device unsubscribed or the browser dropped it -> forget it.
   if (gone.length) await supabase.rpc('prune_push_subscriptions', { p_endpoints: gone });
@@ -102,11 +102,11 @@ Uwaga: ${item.approval_note}` : ''}`,
   }
 
   let sessionId = id;
-  let vote: { title: string; vote_kind: string | null; vote_type: string } | null = null;
+  let vote: { title: string; vote_kind: string | null; vote_type: string; closes_at: string | null } | null = null;
 
   if (event === 'vote_opened') {
     const { data } = await supabase
-      .from('votes').select('session_id, title, vote_kind, vote_type').eq('id', id).maybeSingle();
+      .from('votes').select('session_id, title, vote_kind, vote_type, closes_at').eq('id', id).maybeSingle();
     if (!data) return null;
     sessionId = data.session_id;
     vote = data;
@@ -125,10 +125,19 @@ Uwaga: ${item.approval_note}` : ''}`,
   const url = circular ? `/${slug}/circular/${sessionId}` : `/${slug}/sessions/${sessionId}/live`;
 
   if (vote) {
+    if (circular && vote.closes_at) {
+      const end = new Date(vote.closes_at);
+      return {
+        title: '🗳️ Głosowanie obiegowe',
+        body: `w sprawie ${session.title}\nZagłosuj do: ${plLong(end)}`,
+        url,
+        tag: `vote-${id}`,
+        ttl: Math.max(600, Math.floor((end.getTime() - Date.now()) / 1000)),
+      };
+    }
     const election = vote.vote_kind === 'election';
     return {
-      title: circular ? '🗳️ Głosowanie obiegowe'
-        : election ? '🗳️ Wybory otwarte' : `🗳️ Głosowanie ${vote.vote_type === 'secret' ? 'tajne' : 'jawne'} otwarte`,
+      title: election ? '🗳️ Wybory otwarte' : `🗳️ Głosowanie ${vote.vote_type === 'secret' ? 'tajne' : 'jawne'} otwarte`,
       body: `${vote.title.replace(/^(Głosowanie|Wybory):\s*/i, '')}\n${session.title}`,
       url,
       tag: `vote-${id}`,
