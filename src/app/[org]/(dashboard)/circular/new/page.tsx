@@ -8,6 +8,7 @@ import { ChevronLeft, FileText, Paperclip, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { MAX_MATERIAL_BYTES, uploadMaterial } from '@/lib/materials';
 import { broadcastPush } from '@/lib/push-client';
+import { Segmented } from '@/components/ui/segmented';
 import { SimilarResolutions } from '@/components/session/similar-resolutions';
 
 const field = 'h-12 w-full rounded-xl border border-zinc-700 bg-zinc-800/80 px-4 text-[16px] text-zinc-100 placeholder-zinc-600 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30';
@@ -29,6 +30,11 @@ export default function NewCircularVotePage() {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [secret, setSecret] = useState(false);
+  const [planned, setPlanned] = useState(false);
+  const [opensAt, setOpensAt] = useState(() => localIn(12));
+  /** null = not chosen: minutes are usually only accepted, everything else becomes a resolution. */
+  const [resolutionChoice, setResolutionChoice] = useState<boolean | null>(null);
+  const makesResolution = resolutionChoice ?? !/protoko[łl]/i.test(title);
   const [closesAt, setClosesAt] = useState(() => localIn(48));
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
@@ -59,11 +65,17 @@ export default function NewCircularVotePage() {
     e.preventDefault();
     const deadline = new Date(closesAt);
     if (!title.trim()) return;
-    if (!(deadline.getTime() > Date.now() + 10 * 60_000)) { setError('Termin musi być co najmniej 10 minut od teraz.'); return; }
+    const start = planned ? new Date(opensAt) : null;
+    if (start && !(start.getTime() > Date.now())) { setError('Godzina rozpoczęcia już minęła.'); return; }
+    if (!(deadline.getTime() > (start?.getTime() ?? Date.now()) + 10 * 60_000)) {
+      setError(start ? 'Zakończenie musi być co najmniej 10 minut po rozpoczęciu.' : 'Termin musi być co najmniej 10 minut od teraz.');
+      return;
+    }
     setBusy(true); setError(null);
     const supabase = createClient();
     const { data, error: failure } = await supabase.rpc('create_circular_vote', {
       p_slug: org, p_title: title, p_body: body, p_secret: secret, p_closes_at: deadline.toISOString(),
+      p_opens_at: start?.toISOString() ?? null, p_makes_resolution: makesResolution,
     });
     const made = data as { session: string; vote: string } | null;
     if (failure || !made) {
@@ -73,8 +85,8 @@ export default function NewCircularVotePage() {
     }
     // Files first: the notification should lead to a page that already has them.
     const missing = await attach(made.session);
-    broadcastPush('vote_opened', made.vote);
-    if (missing.length) alert(`Głosowanie jest otwarte, ale bez załącznika: ${missing.join(', ')}. Dodaj go teraz na stronie głosowania.`);
+    if (!start) broadcastPush('vote_opened', made.vote); // a planned one is announced when it opens
+    if (missing.length) alert(`Głosowanie jest ${start ? 'zaplanowane' : 'otwarte'}, ale bez załącznika: ${missing.join(', ')}. Dodaj go teraz na stronie głosowania.`);
     router.push(`/${org}/circular/${made.session}`);
   };
 
@@ -121,7 +133,7 @@ export default function NewCircularVotePage() {
             <input type="file" multiple disabled={busy} className="sr-only"
               onChange={(e) => { const picked = Array.from(e.target.files ?? []); e.target.value = ''; pick(picked); }} />
           </label>
-          <p className="mt-1.5 px-1 text-[12px] text-zinc-500">Radni dostaną powiadomienie, gdy pliki będą już wgrane.</p>
+          <p className="mt-1.5 px-1 text-[12px] text-zinc-500">Powiadomienie wyjdzie dopiero po wgraniu plików.</p>
         </div>
 
         <div>
@@ -135,6 +147,22 @@ export default function NewCircularVotePage() {
               </button>
             ))}
           </div>
+        </div>
+
+        <Segmented label="Uchwała po przyjęciu" value={makesResolution ? 'yes' : 'no'} onChange={(v) => setResolutionChoice(v === 'yes')}
+          options={[{ value: 'yes', label: 'Utwórz szkic' }, { value: 'no', label: 'Nie twórz' }]}
+          hint={makesResolution ? 'Szkic dostanie kolejny numer.' : 'Numer nie zostanie zajęty. Uchwałę możesz utworzyć później na stronie głosowania.'} />
+
+        <div>
+          <Segmented label="Rozpoczęcie" value={planned ? 'later' : 'now'} onChange={(v) => setPlanned(v === 'later')}
+            options={[{ value: 'now', label: 'Od razu' }, { value: 'later', label: 'O wybranej godzinie' }]} />
+          {planned && (
+            <>
+              <input id="c-start" aria-label="Data i godzina rozpoczęcia" type="datetime-local" required value={opensAt}
+                onChange={(e) => setOpensAt(e.target.value)} className={clsx(field, 'mt-2')} />
+              <p className="mt-1.5 px-1 text-[12px] text-zinc-500">Głosowanie otworzy się samo i wtedy wyjdą powiadomienia. Treść i pliki radni zobaczą wcześniej.</p>
+            </>
+          )}
         </div>
 
         <div>
@@ -157,7 +185,7 @@ export default function NewCircularVotePage() {
             className="press h-12 rounded-xl border border-zinc-700 text-[15px] text-zinc-300 hover:border-zinc-500">Anuluj</button>
           <button type="submit" disabled={busy || !title.trim()}
             className="press h-12 rounded-xl bg-indigo-600 text-[15px] font-semibold text-white hover:bg-indigo-500 disabled:opacity-50">
-            {busy ? 'Otwieranie…' : 'Otwórz głosowanie'}
+            {busy ? 'Zapisywanie…' : planned ? 'Zaplanuj głosowanie' : 'Otwórz głosowanie'}
           </button>
         </div>
       </form>

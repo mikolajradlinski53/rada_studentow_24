@@ -223,6 +223,10 @@ export interface Vote {
   ballots?: Ballot[];
   /** Procedural vote on a formal motion (migration 018). */
   floor_request_id?: string | null;
+  /** A planned circular vote opens by itself at this time (migration 069). */
+  opens_at?: string | null;
+  /** False: an adopted vote makes no draft resolution by itself. */
+  makes_resolution?: boolean;
   /** Vote on an amendment to the item's draft (migration 066). */
   amendment_id?: string | null;
   /** Deadline of a circular vote (migration 025). */

@@ -170,6 +170,12 @@ blokuje `guard_vote_item_approved`. Status zmienia wyłącznie
 akceptacji z API. Trigger celowo nie jest `SECURITY DEFINER`: musi widzieć rolę
 wywołującego w `current_user`.
 
+**Zaplanowane głosowania obiegowe (migracja 069).** Czekają jako `pending` do `opens_at`; tworzy je
+`create_circular_vote()`, odwołuje `cancel_planned_vote()` (obie tylko dla prowadzących kadencję).
+Otwiera i zamyka je `close_due_circular_votes()`, wołane co minutę przez `circular_tick()` (pg_cron).
+Tick prosi też aplikację o powiadomienia pod adresem z `app_settings.app_url`; bez tego wpisu
+głosowanie otworzy się normalnie, ale powiadomienie nie wyjdzie. `app_settings` jest niedostępne z API.
+
 **Sprawy (migracja 055).** `tasks` czyta cała kadencja (`user_in_term`), zapisuje
 `admin`/`chair` (`user_can_manage_term`). Osoba odpowiedzialna zmienia tylko status i
 notatkę, przez `set_task_status()`. Trigger `tasks_guard` pilnuje, żeby osoba i uchwała

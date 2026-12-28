@@ -482,7 +482,7 @@ reset role;
 -- Proposals and amendments (migration 066). 1 chair, 2 author, 3 councillor, 5 KR, 6 someone from outside.
 do $$
 declare
-  a uuid; b uuid; c uuid; d uuid; z uuid; org uuid; org_an uuid; t1 uuid; mb uuid; mc uuid; nxt uuid; live uuid; t2 uuid; s2 uuid; i2 uuid; v2 uuid; m2 uuid; m3 uuid; it uuid; it2 uuid; am uuid; r record; px text; ax text;
+  a uuid; b uuid; c uuid; d uuid; z uuid; org uuid; org_an uuid; t1 uuid; mb uuid; mc uuid; nxt uuid; live uuid; t2 uuid; s2 uuid; i2 uuid; v2 uuid; m2 uuid; m3 uuid; it uuid; it2 uuid; am uuid; cs uuid; cv uuid; r record; px text; ax text;
 begin
   select uid into a from cases where n = 1; select uid into b from cases where n = 2; select uid into c from cases where n = 3;
   select uid into d from cases where n = 6; select uid into z from cases where n = 253;
@@ -498,6 +498,10 @@ begin
   insert into agenda_items (session_id, position, title, item_type, description) values (live, 1, 'Budget', 'resolution', 'Rada daje 100 zł. Rada dziękuje.') returning id into it;
   insert into agenda_items (session_id, position, title, item_type) values (live, 2, 'Talk', 'discussion') returning id into it2;
   insert into attendance (session_id, mandate_id, status) values (live, mb, 'present'), (live, mc, 'present');
+  -- A planned circular vote (migration 069) whose time has come, and one adopted without a resolution.
+  insert into sessions (organ_id, term_id, kind, title, scheduled_at, status) values (org_an, t1, 'circular', 'plan due', now(), 'in_progress') returning id into cs;
+  insert into votes (session_id, title, status, vote_type, vote_kind, opens_at, closes_at, makes_resolution)
+  values (cs, 'plan due', 'pending', 'open', 'motion', now() - interval '1 minute', now() + interval '1 hour', false) returning id into cv;
 
   -- The same council type with a Komisja Rewizyjna (3): results wait for it. Two amendments, one ends level.
   insert into organs (org_id, name, short_name, total_seats) values (org, 'probe', 'P2', 2) returning id into org_an;
@@ -606,7 +610,29 @@ begin
     (493, 'dates: councillor ties it to a sitting', 'rows=0', b, format('update polls set session_id=%L where title=''when''', nxt)),
     (494, 'dates: a sitting of another council', 'session_of_another_term', a, format('update polls set session_id=%L where title=''when''', (select x.id from sessions x where x.term_id <> t1 limit 1))),
     (495, 'dates: chair ties it to the new sitting', 'ok', a, format('update polls set session_id=%L, closed_at=now() where title=''when''', nxt)),
-    (496, 'dates: too late to answer', 'row-level security', c, format('select poll_answer((select id from polls where title=''when''),%L,array(select id from poll_options where label=''d1''))', mc))
+    (496, 'dates: too late to answer', 'row-level security', c, format('select poll_answer((select id from polls where title=''when''),%L,array(select id from poll_options where label=''d1''))', mc)),
+    (497, 'plan: councillor plans', 'not_authorized', b, 'select create_circular_vote(''probe-prop'',''plan'','''',false,now()+interval ''9 hours'',now()+interval ''1 hour'')'),
+    (498, 'plan: ends before it starts', 'deadline_too_soon', a, 'select create_circular_vote(''probe-prop'',''plan'','''',false,now()+interval ''1 hour'',now()+interval ''9 hours'')'),
+    (499, 'plan: chair plans', 'ok', a, 'select create_circular_vote(''probe-prop'',''plan'','''',false,now()+interval ''9 hours'',now()+interval ''1 hour'',false)'),
+    (500, 'plan: councillor sees it waiting', 'ok', b, 'select 1 from votes v join sessions s on s.id=v.session_id where s.title=''plan'' and v.status=''pending'' and v.opened_at is null and s.opened_at is null'),
+    (501, 'plan: outsider', 'rows=0', z, 'select 1 from sessions where title=''plan'''),
+    (502, 'plan: a ballot before the start', 'vote_not_open', b, 'select cast_ballot(v.id,m.id,''for'') from votes v join sessions s on s.id=v.session_id join mandates m on m.term_id=s.term_id and m.profile_id=auth.uid() where v.title=''Głosowanie: plan'''),
+    (503, 'plan: chair opens it by hand', 'use_tally_vote_to_close', a, 'update votes set status=''open'' where title=''Głosowanie: plan'''),
+    (504, 'plan: the other one opens when due', 'ok', b, 'select 1 where close_due_circular_votes() >= 1'),
+    (505, 'plan: ... and only that one', 'ok', b, format('select 1 from votes v, votes w where v.id=%L and v.status=''open'' and v.opened_at is not null and w.title=''Głosowanie: plan'' and w.status=''pending''', cv)),
+    (506, 'plan: vote 1', 'ok', b, format('select cast_ballot(%L,%L,''for'')', cv, mb)),
+    (507, 'plan: vote 2', 'ok', c, format('select cast_ballot(%L,%L,''for'')', cv, mc)),
+    (508, 'plan: chair ends it', 'ok', a, format('select tally_vote(%L)', cv)),
+    (509, 'plan: adopted', 'ok', b, format('select 1 from votes where id=%L and result=''passed''', cv)),
+    (510, 'plan: no resolution, as chosen', 'rows=0', a, format('select 1 from resolutions where session_id=%L', cs)),
+    (511, 'plan: councillor calls it off', 'not_authorized', b, 'select cancel_planned_vote((select id from votes where title=''Głosowanie: plan''))'),
+    (512, 'plan: outsider calls it off', 'not_authorized', z, 'select cancel_planned_vote((select id from votes where title=''Głosowanie: plan''))'),
+    (513, 'plan: too late to call off', 'vote_not_planned', a, format('select cancel_planned_vote(%L)', cv)),
+    (514, 'plan: chair calls it off', 'ok', a, 'select cancel_planned_vote((select id from votes where title=''Głosowanie: plan''))'),
+    (515, 'plan: ... for good', 'ok', b, 'select 1 from votes v join sessions s on s.id=v.session_id where s.title=''plan'' and v.status=''cancelled'' and s.status=''cancelled'''),
+    (516, 'plan: settings are private', 'permission denied', a, 'select 1 from app_settings'),
+    (517, 'plan: the timer is not for clients', 'permission denied', a, 'select circular_tick()'),
+    (518, 'plan: nor the list of notices', 'permission denied', a, 'select 1 from unannounced_circular_votes()')
   ) q(n, step, expected, uid, q) loop
     insert into cases (n, step, expected, uid, q, aal) values (r.n, r.step, r.expected, r.uid, r.q, 'aal2');
   end loop;

@@ -70,6 +70,46 @@ test('głosowania obiegowe', async ({ browser, baseURL }) => {
     await expect(chair.getByText('zakupu namiotu').first()).toBeVisible();
   });
 
+  await test.step('Zaplanowane: otwiera się samo, przyjęcie protokołu nie tworzy uchwały', async () => {
+    await chair.goto(`/${SLUG}/circular/new`);
+    await expect(async () => {
+      await chair.getByLabel('W sprawie').fill('przyjęcia protokołu z posiedzenia');
+      await expect(chair.getByRole('radio', { name: 'Nie twórz' })).toBeChecked({ timeout: 1000 });
+    }).toPass();
+    await chair.locator('input[type=file]').setInputFiles({ name: 'protokol.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+    await chair.getByRole('radio', { name: 'O wybranej godzinie' }).click();
+    await chair.screenshot({ path: test.info().outputPath('04-planowanie.png'), fullPage: true });
+    await chair.getByRole('button', { name: 'Zaplanuj głosowanie' }).click();
+    await chair.waitForURL(/\/circular\/[0-9a-f-]{36}$/);
+    const id = chair.url().split('/').pop()!;
+    await expect(chair.getByText('Głosowanie obiegowe zaplanowane')).toBeVisible();
+
+    await ala.goto(`/${SLUG}/sessions`);
+    await expect(ala.locator(`a[href$="/circular/${id}"]`).first()).toContainText('Zaplanowane');
+    await ala.goto(`/${SLUG}/circular/${id}`);
+    await expect(ala.getByRole('link', { name: /protokol\.pdf/ })).toHaveAttribute('href', /^http/);
+    await expect(ala.getByText(/^Zagłosujesz od/)).toBeVisible();
+    await expect(ala.getByRole('button', { name: 'ZA', exact: true })).toHaveCount(0);
+    await ala.screenshot({ path: test.info().outputPath('05-zaplanowane-telefon.png'), fullPage: true });
+
+    // Its hour comes; nobody touches anything, the database timer (every minute) opens it.
+    const { error } = await db.from('votes').update({ opens_at: new Date(Date.now() - 1000).toISOString() }).eq('session_id', id);
+    expect(error).toBeNull();
+    await expect.poll(async () => (await db.from('votes').select('status').eq('session_id', id).single()).data?.status, { timeout: 90_000 }).toBe('open');
+    await expect(ala.getByRole('button', { name: 'ZA', exact: true })).toBeVisible({ timeout: 40_000 });
+    await Promise.all([ala, bartek].map(async (p) => {
+      if (p === bartek) await p.goto(`/${SLUG}/circular/${id}`);
+      await pick(p, 'ZA');
+      await expect(p.getByText('Głos oddany')).toBeVisible();
+    }));
+    await expect(chair.getByText('2 / 2')).toBeVisible();
+    await chair.getByRole('button', { name: 'Zakończ przed terminem' }).click();
+    await expect(chair.getByText('Za 2 · Przeciw 0 · Wstrzymało się 0')).toBeVisible();
+    await expect(chair.getByRole('button', { name: 'Utwórz uchwałę' })).toBeVisible();
+    expect((await db.from('resolutions').select('id').eq('session_id', id)).data).toEqual([]);
+    await chair.screenshot({ path: test.info().outputPath('06-przyjety.png'), fullPage: true });
+  });
+
   await test.step('Tajne: po terminie nie da się głosować, a bez kworum nic nie przechodzi', async () => {
     const id = await open('zmiany logo', true);
     await Promise.all([ala, bartek].map((p) => p.goto(`/${SLUG}/circular/${id}`)));

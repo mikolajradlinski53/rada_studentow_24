@@ -1,5 +1,6 @@
 import 'server-only';
 import webpush from 'web-push';
+import { plLong } from '@/lib/dates';
 
 export interface PushPayload {
   title: string;
@@ -12,6 +13,18 @@ export interface PushTarget {
   endpoint: string;
   p256dh: string;
   auth: string;
+}
+
+/** A vote by circulation can be cast until its deadline, so the notice waits for a phone that long. */
+export function circularPush(v: { slug: string; sessionId: string; voteId: string; title: string; closesAt: string }): PushPayload & { ttl: number } {
+  const end = new Date(v.closesAt);
+  return {
+    title: '🗳️ Głosowanie obiegowe',
+    body: `w sprawie ${v.title}\nZagłosuj do: ${plLong(end)}`,
+    url: `/${v.slug}/circular/${v.sessionId}`,
+    tag: `vote-${v.voteId}`,
+    ttl: Math.max(600, Math.floor((end.getTime() - Date.now()) / 1000)),
+  };
 }
 
 /** True when VAPID keys are configured on the server. */

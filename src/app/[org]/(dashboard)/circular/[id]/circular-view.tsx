@@ -53,10 +53,12 @@ export function CircularView({
   const now = useNow(30_000);
   const [vote, setVote] = useState<Vote | null>(null);
 
-  // Deadline passed but nobody has closed it yet -> close lazily, then reload.
+  // Its time to open or close has come but the timer hasn't run yet -> do it now, then reload.
+  const turn = vote?.status === 'pending' ? vote.opens_at : vote?.status === 'open' ? vote.closes_at : null;
+  const due = !!turn && !!now && now >= new Date(turn).getTime();
   useEffect(() => {
     supabase.rpc('close_due_circular_votes').then(({ data }) => { if ((data as number) > 0) void refetch(); });
-  }, [supabase, refetch]);
+  }, [supabase, refetch, due]);
 
   // The vote (open or closed) - useLiveSession only tracks the open one.
   useEffect(() => {
@@ -77,6 +79,9 @@ export function CircularView({
 
   const item = agendaItems[0];
   const open = vote?.status === 'open';
+  const planned = vote?.status === 'pending';
+  const called = vote?.status === 'cancelled';
+  const opens = planned && vote.opens_at ? new Date(vote.opens_at) : null;
   const seats = quorum?.total_seats ?? 0;
   const required = quorum?.required ?? Math.floor(seats / 2) + 1;
   const cast = !vote ? 0 : open ? vote.secret_cast_count : vote.votes_for + vote.votes_against + vote.votes_abstain;
@@ -91,6 +96,12 @@ export function CircularView({
     await supabase.rpc('log_audit', { p_action: 'ballot.cast', p_target_type: 'vote', p_target_id: vote.id, p_metadata: { circular: true } });
     void refetch();
     return true;
+  };
+  const callOff = async () => {
+    if (!vote || !confirm('Odwołać to głosowanie? Nie otworzy się i nie da się go przywrócić.')) return;
+    const { error } = await supabase.rpc('cancel_planned_vote', { p_vote_id: vote.id });
+    if (error) alert(error.message.includes('vote_not_planned') ? 'To głosowanie już się rozpoczęło.' : 'Nie udało się odwołać głosowania.');
+    void refetch();
   };
   const closeEarly = async () => {
     if (!vote || !confirm('Zakończyć głosowanie przed terminem i policzyć wynik?')) return;
@@ -115,8 +126,8 @@ export function CircularView({
       <div className="flex flex-wrap items-center gap-1.5">
         <span className={clsx('inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-medium',
           open ? 'bg-indigo-600 text-white' : 'bg-zinc-800 text-zinc-400')}>
-          {open ? <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" /> : <Lock className="h-3 w-3" />}
-          {open ? 'Głosowanie obiegowe trwa' : 'Głosowanie obiegowe zakończone'}
+          {open ? <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" /> : planned ? <Clock className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
+          {open ? 'Głosowanie obiegowe trwa' : planned ? 'Głosowanie obiegowe zaplanowane' : called ? 'Głosowanie obiegowe odwołane' : 'Głosowanie obiegowe zakończone'}
         </span>
         {vote && <span className="rounded-full bg-zinc-800 px-2.5 py-0.5 text-[12px] text-zinc-400">{vote.vote_type === 'secret' ? 'tajne' : 'jawne'}</span>}
       </div>
@@ -153,7 +164,7 @@ export function CircularView({
           {item.description
             ? <p className="mt-2 whitespace-pre-wrap text-[15px] leading-relaxed text-zinc-200">{item.description}</p>
             : <p className="mt-2 text-[14px] text-zinc-500">Brak treści. Zobacz załączniki.</p>}
-          <AgendaMaterials itemId={item.id} sessionId={sessionId} orgId={orgId} canEdit={canManage && open} />
+          <AgendaMaterials itemId={item.id} sessionId={sessionId} orgId={orgId} canEdit={canManage && (open || planned)} />
           <AgendaComments itemId={item.id} myMandateId={myMandate?.id} canModerate={canManage} />
         </section>
       )}
@@ -176,6 +187,19 @@ export function CircularView({
               </div>
             )}
           </>
+        ) : planned ? (
+          <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5 text-center">
+            <div className="text-[17px] font-semibold text-zinc-100">
+              Zagłosujesz od {opens?.toLocaleString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}
+            </div>
+            <p className="mt-1 text-[14px] text-zinc-400">Głosowanie otworzy się samo. Do tego czasu możesz przeczytać materiały.</p>
+            {canManage && (
+              <button onClick={callOff}
+                className="press mt-4 h-11 w-full rounded-xl border border-zinc-700 text-[14px] text-zinc-300 hover:border-zinc-500">
+                Odwołaj głosowanie
+              </button>
+            )}
+          </div>
         ) : vote?.result ? (
           <div className={clsx('rounded-2xl border p-5 text-center', RESULT_TONE[vote.result])}>
             <div className="flex items-center justify-center gap-2 text-[22px] font-bold">

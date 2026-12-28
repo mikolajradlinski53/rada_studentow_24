@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { plLong } from '@/lib/dates';
-import { sendPush, pushConfigured, type PushPayload } from '@/lib/push-server';
+import { circularPush, sendPush, pushConfigured, type PushPayload } from '@/lib/push-server';
 
 export const runtime = 'nodejs';
 
@@ -126,14 +126,7 @@ Uwaga: ${item.approval_note}` : ''}`,
 
   if (vote) {
     if (circular && vote.closes_at) {
-      const end = new Date(vote.closes_at);
-      return {
-        title: '🗳️ Głosowanie obiegowe',
-        body: `w sprawie ${session.title}\nZagłosuj do: ${plLong(end)}`,
-        url,
-        tag: `vote-${id}`,
-        ttl: Math.max(600, Math.floor((end.getTime() - Date.now()) / 1000)),
-      };
+      return circularPush({ slug, sessionId, voteId: id, title: session.title, closesAt: vote.closes_at });
     }
     const election = vote.vote_kind === 'election';
     return {

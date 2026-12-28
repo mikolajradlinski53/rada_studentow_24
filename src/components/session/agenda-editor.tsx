@@ -183,7 +183,7 @@ export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMateri
     setSaving(false);
     if (failed(error, 'Nie udało się zapisać punktu.')) return;
     if (data) applyRow(data);
-    setEditing(null);
+    setEditing((cur) => (cur === item.id ? null : cur)); // another item may have been opened meanwhile
   };
 
   if (!items.length && !canEdit) {

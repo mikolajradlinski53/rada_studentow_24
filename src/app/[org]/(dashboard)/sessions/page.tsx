@@ -68,7 +68,7 @@ export default async function SessionsPage({ params }: { params: Promise<{ org: 
   const past = sessions.filter((s) => !isUpcoming(s));
 
   // The nearest one opens the screen, with the answer at hand. During a sitting the live row does.
-  const next = upcoming[0]?.status === 'in_progress' ? null
+  const next = upcoming.some((s) => s.status === 'in_progress' && s.opened_at) ? null
     : upcoming.find((s) => s.status === 'scheduled' && s.kind !== 'circular' && !s.trial_seats && !isOver(s)) ?? null;
   const user = await getAuthUser();
   const [{ data: rsvps }, { data: roster }, { data: organ }] = next ? await Promise.all([
@@ -195,10 +195,11 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 }
 
 function SessionRow({ s, org }: { s: Session; org: string }) {
-  const status = STATUS_CONFIG[s.status];
+  const planned = s.kind === 'circular' && s.status === 'in_progress' && !s.opened_at; // opens by itself (migration 069)
+  const status = STATUS_CONFIG[planned ? 'scheduled' : s.status];
   const date = new Date(s.scheduled_at);
   const circular = s.kind === 'circular';
-  const live = s.status === 'in_progress';
+  const live = s.status === 'in_progress' && !planned;
   const rel = isUpcoming(s) ? plRelativeDay(date) : null;
 
   return (
