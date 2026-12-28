@@ -12,6 +12,8 @@ export interface ProtocolVote {
   /** 'opinion' prints as opinia pozytywna / negatywna; deciding = chair's casting vote on a tie. */
   voteKind?: string;
   deciding?: string | null;
+  /** Taken on paper, entered by the chair. */
+  onPaper?: boolean;
   result: string | null;
   forN: number;
   against: number;
@@ -76,7 +78,7 @@ export function voteLines(v: ProtocolVote, heading?: string): string[] {
   const res = (v.result ? (opinion && v.result === 'passed' ? 'OPINIA POZYTYWNA' : opinion && v.result === 'rejected' ? 'OPINIA NEGATYWNA' : RESULT_PL[v.result] ?? v.result) : '-')
     + (v.deciding ? ` (remis rozstrzygnięty głosem przewodniczącego: ${v.deciding === 'for' ? 'za' : 'przeciw'})` : '');
   const kind = v.voteType === 'secret' ? 'tajne' : 'jawne';
-  L.push(`**${heading ?? (opinion ? 'Opiniowanie' : 'Głosowanie')}** (${kind})${v.question ? `: _${v.question}_` : ''}`);
+  L.push(`**${heading ?? (opinion ? 'Opiniowanie' : 'Głosowanie')}** (${kind}${v.onPaper ? ', na kartkach' : ''})${v.question ? `: _${v.question}_` : ''}`);
   L.push(`${opinion ? 'Pozytywnie' : 'Za'}: ${v.forN} · ${opinion ? 'Negatywnie' : 'Przeciw'}: ${v.against} · Wstrzymujące się: ${v.abstain} → **${res}**`);
   if (v.voteType === 'open' && v.voters) {
     if (v.voters.for.length) L.push(`- ${opinion ? 'Pozytywnie' : 'Za'}: ${v.voters.for.join(', ')}`);

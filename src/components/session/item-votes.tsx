@@ -25,7 +25,7 @@ export function ItemVotes({ votes, runoff }: { votes: Vote[]; runoff?: { session
             {resultLabel(v)}
           </span>
           <span className="text-zinc-500">
-            {v.vote_kind === 'opinion' ? 'Pozytywnie' : 'Za'}: {v.votes_for} · {v.vote_kind === 'opinion' ? 'Negatywnie' : 'Przeciw'}: {v.votes_against} · Wstrzym.: {v.votes_abstain}
+            {v.vote_kind === 'opinion' ? 'Pozytywnie' : 'Za'}: {v.votes_for} · {v.vote_kind === 'opinion' ? 'Negatywnie' : 'Przeciw'}: {v.votes_against} · Wstrzym.: {v.votes_abstain}{v.on_paper && ' · z kartek'}
           </span>
         </div>
       ))}

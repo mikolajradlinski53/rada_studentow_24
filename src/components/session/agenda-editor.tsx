@@ -13,6 +13,8 @@ import { AgendaComments } from './agenda-comments';
 import { SimilarResolutions } from './similar-resolutions';
 import { ItemAmendments } from './amendments';
 import { useAmendments } from '@/lib/use-amendments';
+import { useNews } from '@/lib/use-news';
+import { plural } from '@/lib/plural';
 
 const ITEM_TYPE_LABELS: Record<AgendaItemType, string> = {
   procedural: 'Proceduralne',
@@ -56,6 +58,15 @@ interface AgendaEditorProps {
 
 export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMaterials = canEdit, canEditVoting = canEdit, orgId, myMandateId, canReview = false, canAmend = false, numberFromPosition = false }: AgendaEditorProps) {
   const [items, setItems] = useState<AgendaItem[]>(initialItems);
+  // For those who read the agenda, not for the one who writes it; before and during the sitting.
+  const news = useNews(sessionId, initialItems, canAmend && !canManageMaterials && !numberFromPosition);
+  const marks = Object.values(news.items);
+  const count = (n: number, one: string, few: string, many: string) => (n ? [`${n} ${plural(n, one, few, many)}`] : []);
+  const summary = [
+    ...count(marks.filter((m) => m === 'new').length, 'nowy punkt', 'nowe punkty', 'nowych punktów'),
+    ...count(marks.filter((m) => m === 'changed').length, 'zmieniony punkt', 'zmienione punkty', 'zmienionych punktów'),
+    ...count(news.files.size, 'nowy plik', 'nowe pliki', 'nowych plików'),
+  ].join(', ');
   const [reviewing, setReviewing] = useState<string | null>(null);
 
   // An adopted amendment changes the draft: take the new text over.
@@ -198,6 +209,9 @@ export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMateri
 
   return (
     <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/50">
+      {summary && (
+        <p className="rise border-b border-zinc-800/80 bg-sky-950/20 px-4 py-2.5 text-[14px] text-sky-200">Od Twojej ostatniej wizyty: {summary}.</p>
+      )}
       {items.map((item, idx) => (
         <div key={item.id} className={clsx('flex items-start gap-3 px-4 py-3.5', idx > 0 && 'border-t border-zinc-800/80')}>
           <span className="mt-px flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-[12px] font-semibold tabular-nums text-zinc-300">
@@ -208,6 +222,11 @@ export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMateri
               <ItemEditor item={item} first={idx === 0} last={idx === items.length - 1} busy={saving}
                 onMove={(by) => move(idx, by)} onSave={(title, type) => saveItem(item, title, type)} onCancel={() => setEditing(null)} />
             ) : <div className="text-[15px] leading-snug text-zinc-100 [overflow-wrap:anywhere]">{item.title}</div>}
+            {news.items[item.id] && (
+              <span className="mr-1.5 mt-1.5 inline-block rounded-full bg-sky-900/50 px-2 py-0.5 text-[11px] font-medium text-sky-300">
+                {news.items[item.id] === 'new' ? 'Nowy punkt' : 'Zmieniony'}
+              </span>
+            )}
             <Approval item={item} canReview={canReview} busy={reviewing === item.id} onReview={(ok) => review(item, ok)} />
             {item.description && !(canEditVoting && VOTED.includes(item.item_type)) && (
               <p className="mt-1 whitespace-pre-line text-[13px] leading-relaxed text-zinc-500">{item.description}</p>
@@ -230,7 +249,7 @@ export function AgendaEditor({ sessionId, initialItems, canEdit, canManageMateri
             <ItemAmendments item={item} text={item.description} amendments={amendments} myMandateId={myMandateId}
               canManage={canManageMaterials} open={canAmend} onChanged={() => void reload()} />
             <AgendaMaterials itemId={item.id} sessionId={sessionId} orgId={orgId}
-              canEdit={canManageMaterials} initial={item.attachments ?? []} />
+              canEdit={canManageMaterials} initial={item.attachments ?? []} fresh={news.files} />
             <AgendaComments itemId={item.id} myMandateId={myMandateId} canModerate={canManageMaterials} />
           </div>
           {canEdit && (

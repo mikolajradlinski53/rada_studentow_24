@@ -8,6 +8,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'session.restored': 'Przywrócono odwołane posiedzenie',
   'session.trial_deleted': 'Usunięto posiedzenie próbne',
   'vote.opened': 'Otwarto głosowanie',
+  'vote.paper': 'Wpisano wynik głosowania z kartek',
   'vote.planned': 'Zaplanowano głosowanie',
   'vote.cancelled': 'Odwołano zaplanowane głosowanie',
   'vote.closed': 'Zamknięto głosowanie',

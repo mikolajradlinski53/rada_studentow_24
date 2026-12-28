@@ -2,7 +2,7 @@ import { createServerSupabase } from '@/lib/supabase/server';
 import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
 import { clsx } from 'clsx';
-import { CalendarDays, CalendarPlus, ChevronLeft, FileText, Gavel, MapPin, MonitorUp, Radio, ScrollText, Users } from 'lucide-react';
+import { CalendarDays, CalendarPlus, ChevronLeft, FileText, Gavel, Printer, MapPin, MonitorUp, Radio, ScrollText, Users } from 'lucide-react';
 import { AgendaEditor } from '@/components/session/agenda-editor';
 import { ChangeSitting, RestoreSitting } from '@/components/session/change-sitting';
 import { StartSessionButtonClient } from '@/components/session/start-session-button';
@@ -153,6 +153,12 @@ export default async function SessionDetailPage({
             <Link href={`/${org}/prowadzenie/${session.id}`}
               className="press inline-flex h-10 items-center gap-1.5 rounded-xl border border-zinc-700 px-3.5 text-[13px] font-medium text-zinc-200 hover:border-zinc-500">
               <Gavel className="h-4 w-4" /> Tryb prowadzącego
+            </Link>
+          )}
+          {(canManage || ctx.role === 'secretary') && (upcoming || isLive) && (
+            <Link href={`/${org}/sessions/${session.id}/druk`}
+              className="press inline-flex h-10 items-center gap-1.5 rounded-xl border border-zinc-700 px-3.5 text-[13px] font-medium text-zinc-200 hover:border-zinc-500">
+              <Printer className="h-4 w-4" /> Zestaw do druku
             </Link>
           )}
           {cancelled && canManage && <RestoreSitting sessionId={session.id} />}

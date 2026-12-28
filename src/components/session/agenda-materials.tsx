@@ -28,13 +28,15 @@ function humanSize(bytes: number | null) {
  * (short-lived signed URLs); the session's chair/admin can add and remove.
  */
 export function AgendaMaterials({
-  itemId, sessionId, orgId, canEdit, initial,
+  itemId, sessionId, orgId, canEdit, initial, fresh,
 }: {
   itemId: string;
   sessionId: string;
   orgId?: string;
   canEdit: boolean;
   initial?: AgendaAttachment[];
+  /** Files added since the last visit. */
+  fresh?: Set<string>;
 }) {
   const [files, setFiles] = useState<AgendaAttachment[]>(initial ?? []);
   const [uploading, setUploading] = useState<string | null>(null);
@@ -98,6 +100,7 @@ export function AgendaMaterials({
                 !links[f.file_url] && 'pointer-events-none opacity-60')}>
               <Icon className="h-4 w-4 shrink-0 text-indigo-300" />
               <span className="min-w-0 flex-1 truncate text-[14px] text-zinc-200">{f.file_name}</span>
+              {fresh?.has(f.id) && <span className="shrink-0 rounded-full bg-sky-900/50 px-2 py-0.5 text-[11px] font-medium text-sky-300">Nowy</span>}
               <span className="shrink-0 text-[12px] tabular-nums text-zinc-500">{humanSize(f.file_size)}</span>
             </a>
             {canEdit && (

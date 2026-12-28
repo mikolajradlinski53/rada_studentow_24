@@ -482,7 +482,7 @@ reset role;
 -- Proposals and amendments (migration 066). 1 chair, 2 author, 3 councillor, 5 KR, 6 someone from outside.
 do $$
 declare
-  a uuid; b uuid; c uuid; d uuid; z uuid; org uuid; org_an uuid; t1 uuid; mb uuid; mc uuid; nxt uuid; live uuid; t2 uuid; s2 uuid; i2 uuid; v2 uuid; m2 uuid; m3 uuid; it uuid; it2 uuid; am uuid; cs uuid; cv uuid; r record; px text; ax text;
+  a uuid; b uuid; c uuid; d uuid; z uuid; org uuid; org_an uuid; t1 uuid; mb uuid; mc uuid; nxt uuid; live uuid; t2 uuid; s2 uuid; i2 uuid; v2 uuid; m2 uuid; m3 uuid; it uuid; it2 uuid; am uuid; cs uuid; cv uuid; ps uuid; pa text; pb text; r record; px text; ax text;
 begin
   select uid into a from cases where n = 1; select uid into b from cases where n = 2; select uid into c from cases where n = 3;
   select uid into d from cases where n = 6; select uid into z from cases where n = 253;
@@ -498,6 +498,11 @@ begin
   insert into agenda_items (session_id, position, title, item_type, description) values (live, 1, 'Budget', 'resolution', 'Rada daje 100 zł. Rada dziękuje.') returning id into it;
   insert into agenda_items (session_id, position, title, item_type) values (live, 2, 'Talk', 'discussion') returning id into it2;
   insert into attendance (session_id, mandate_id, status) values (live, mb, 'present'), (live, mc, 'present');
+  -- Votes taken on paper (migration 070): 'Paper A' open, 'Paper B' secret, in a sitting of its own.
+  insert into sessions (organ_id, term_id, title, scheduled_at, status, opened_at) values (org_an, t1, 'paper', now(), 'in_progress', now()) returning id into ps;
+  insert into agenda_items (session_id, position, title, item_type) values (ps, 1, 'Paper A', 'resolution'), (ps, 2, 'Paper B', 'opinion'), (ps, 3, 'Paper C', 'discussion');
+  insert into attendance (session_id, mandate_id, status) values (ps, mb, 'present'), (ps, mc, 'late');
+  pa := '(select id from agenda_items where title=''Paper A'')'; pb := '(select id from agenda_items where title=''Paper B'')';
   -- A planned circular vote (migration 069) whose time has come, and one adopted without a resolution.
   insert into sessions (organ_id, term_id, kind, title, scheduled_at, status) values (org_an, t1, 'circular', 'plan due', now(), 'in_progress') returning id into cs;
   insert into votes (session_id, title, status, vote_type, vote_kind, opens_at, closes_at, makes_resolution)
@@ -632,7 +637,25 @@ begin
     (515, 'plan: ... for good', 'ok', b, 'select 1 from votes v join sessions s on s.id=v.session_id where s.title=''plan'' and v.status=''cancelled'' and s.status=''cancelled'''),
     (516, 'plan: settings are private', 'permission denied', a, 'select 1 from app_settings'),
     (517, 'plan: the timer is not for clients', 'permission denied', a, 'select circular_tick()'),
-    (518, 'plan: nor the list of notices', 'permission denied', a, 'select 1 from unannounced_circular_votes()')
+    (518, 'plan: nor the list of notices', 'permission denied', a, 'select 1 from unannounced_circular_votes()'),
+    (519, 'paper: councillor', 'not_authorized', b, format('select record_paper_vote(%s,''open'',''{"%s":"for"}'')', pa, mb)),
+    (520, 'paper: outsider', 'not_authorized', z, format('select record_paper_vote(%s,''open'',''{"%s":"for"}'')', pa, mb)),
+    (521, 'paper: nobody voted', 'bad_ballots', a, format('select record_paper_vote(%s,''open'',''{}'')', pa)),
+    (522, 'paper: someone from another council', 'bad_ballots', a, format('select record_paper_vote(%s,''open'',''{"%s":"for"}'')', pa, m2)),
+    (523, 'paper: a made-up choice', 'bad_ballots', a, format('select record_paper_vote(%s,''open'',''{"%s":"maybe"}'')', pa, mb)),
+    (524, 'paper: an item without a vote', 'wrong_step', a, format('select record_paper_vote((select id from agenda_items where title=''Paper C''),''open'',''{"%s":"for"}'')', mb)),
+    (525, 'paper: nothing left of the refused ones', 'rows=0', a, 'select 1 from votes v join sessions s on s.id=v.session_id where s.title=''paper'''),
+    (526, 'paper: open vote', 'ok', a, format('select record_paper_vote(%s,''open'',''{"%s":"for","%s":"for"}'')', pa, mb, mc)),
+    (527, 'paper: adopted, marked, counted', 'ok', b, 'select 1 from votes where title=''Głosowanie: Paper A'' and on_paper and status=''closed'' and result=''passed'' and votes_for=2 and secret_cast_count=2 and total_eligible=2'),
+    (528, 'paper: named', 'rows=2', c, 'select 1 from ballots b join votes v on v.id=b.vote_id where v.title=''Głosowanie: Paper A'' and b.choice=''for'''),
+    (529, 'paper: a resolution comes of it', 'ok', a, 'select 1 from resolutions r join votes v on v.id=r.vote_id where v.title=''Głosowanie: Paper A'''),
+    (530, 'paper: twice', 'already_voted', a, format('select record_paper_vote(%s,''open'',''{"%s":"against"}'')', pa, mb)),
+    (531, 'paper: secret, too many', 'more_ballots_than_present', a, format('select record_paper_vote(%s,''secret'',''{"for":2,"against":1}'')', pb)),
+    (532, 'paper: secret, not a number', 'bad_ballots', a, format('select record_paper_vote(%s,''secret'',''{"for":"-1","against":2}'')', pb)),
+    (533, 'paper: secret, with names', 'bad_ballots', a, format('select record_paper_vote(%s,''secret'',''{"%s":"for"}'')', pb, mb)),
+    (534, 'paper: secret', 'ok', a, format('select record_paper_vote(%s,''secret'',''{"for":0,"against":2}'')', pb)),
+    (535, 'paper: secret, counted without names', 'ok', b, 'select 1 from votes v where v.title=''Opinia: Paper B'' and v.vote_kind=''opinion'' and v.result=''rejected'' and v.votes_against=2 and not exists (select 1 from ballots b where b.vote_id=v.id)'),
+    (536, 'paper: councillor marks an own vote as paper', 'rows=0', b, 'update votes set on_paper=false where title=''Głosowanie: Paper A''')
   ) q(n, step, expected, uid, q) loop
     insert into cases (n, step, expected, uid, q, aal) values (r.n, r.step, r.expected, r.uid, r.q, 'aal2');
   end loop;

@@ -12,6 +12,7 @@ import { ElectionOpener, ElectionResultRow } from '@/components/session/election
 import { Transmission } from '@/components/session/transmission';
 import { ActiveVote } from '@/components/session/active-vote';
 import { ItemVotes } from '@/components/session/item-votes';
+import { PaperVote } from '@/components/session/paper-vote';
 import { AgendaMaterials } from '@/components/session/agenda-materials';
 import { ItemAmendments } from '@/components/session/amendments';
 import { AttendanceHall, missingToQuorum } from '@/components/session/hall';
@@ -129,6 +130,10 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
   const pendingVotes = closedVotes.filter((v) => !v.results_announced_at);
   const lastMotion = closedVotes.find((v) => v.vote_kind !== 'election' && !!v.results_announced_at) ?? null;
   const currentItem = agendaItems.find((i) => i.status === 'in_progress') ?? null;
+  const presentVoters = attendance
+    .filter((a) => (a.status === 'present' || a.status === 'late') && isVotingRole(a.mandate?.role))
+    .map((a) => ({ id: a.mandate_id, name: a.mandate.profile?.full_name ?? '-' }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   const currentIdx = currentItem ? agendaItems.indexOf(currentItem) : -1;
 
   return (
@@ -344,7 +349,7 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
                   <span className="pl-7 text-[13px] text-amber-300 sm:pl-0">Najpierw poprawki</span>
                 ) : (
                   // Open/secret announced on the agenda -> only that button (migration 037).
-                  <div className="flex gap-1.5 pl-7 sm:pl-0">
+                  <div className="flex flex-wrap gap-1.5 pl-7 sm:pl-0">
                     {(['open', 'secret'] as const).filter((t) => !item.vote_type || item.vote_type === t).map((t) => {
                       const opinion = item.item_type === 'opinion';
                       return (
@@ -356,6 +361,9 @@ export default function LiveSessionPage({ params }: { params: Promise<{ org: str
                         </button>
                       );
                     })}
+                    {!closedVotes.some((v) => v.agenda_item_id === item.id && !v.amendment_id && !v.floor_request_id && v.result !== 'no_quorum') && (
+                      <PaperVote item={item} present={presentVoters} onSaved={() => void refetch()} />
+                    )}
                   </div>
                 ))}
                 {isChair && live && !activeVote && item.status !== 'completed' && (item.approval_status ?? 'approved') === 'approved' && item.item_type === 'election' && (

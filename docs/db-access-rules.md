@@ -176,6 +176,11 @@ Otwiera i zamyka je `close_due_circular_votes()`, wołane co minutę przez `circ
 Tick prosi też aplikację o powiadomienia pod adresem z `app_settings.app_url`; bez tego wpisu
 głosowanie otworzy się normalnie, ale powiadomienie nie wyjdzie. `app_settings` jest niedostępne z API.
 
+**Głosowania z kartek (migracja 070).** Wynik wpisuje prowadzący przez `record_paper_vote()`: przy jawnym
+imienne głosy obecnych radnych, przy tajnym same liczby (nie więcej niż obecnych). Potem działa
+zwykła ścieżka `tally_vote()`, więc przy aktywnej KR wynik czeka na ogłoszenie. Głosowanie ma
+`on_paper = true`, a w dzienniku jest wpis `vote.paper`. Istniejącego wyniku nie da się tak nadpisać.
+
 **Sprawy (migracja 055).** `tasks` czyta cała kadencja (`user_in_term`), zapisuje
 `admin`/`chair` (`user_can_manage_term`). Osoba odpowiedzialna zmienia tylko status i
 notatkę, przez `set_task_status()`. Trigger `tasks_guard` pilnuje, żeby osoba i uchwała

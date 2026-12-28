@@ -227,6 +227,8 @@ export interface Vote {
   opens_at?: string | null;
   /** False: an adopted vote makes no draft resolution by itself. */
   makes_resolution?: boolean;
+  /** Taken on the printed set and entered by the chair (migration 070). */
+  on_paper?: boolean;
   /** Vote on an amendment to the item's draft (migration 066). */
   amendment_id?: string | null;
   /** Deadline of a circular vote (migration 025). */
